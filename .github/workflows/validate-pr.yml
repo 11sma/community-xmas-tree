@@ -1,0 +1,46 @@
+name: Validate ornament
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate ornament
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the PR merge commit
+        uses: actions/checkout@v4
+        with:
+          # The merge commit plus its first parent (the base branch) is all we need for the diff.
+          fetch-depth: 2
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # Use the validator from the base branch so a PR can't loosen the rules it is checked against.
+      - name: Load the trusted validator from the base branch
+        run: |
+          if git cat-file -e HEAD^1:scripts/validate.js 2>/dev/null; then
+            git show HEAD^1:scripts/validate.js > "$RUNNER_TEMP/validate.js"
+          else
+            cp scripts/validate.js "$RUNNER_TEMP/validate.js"
+          fi
+
+      - name: Validate changed files and ornaments
+        env:
+          TREE_ROOT: ${{ github.workspace }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          AUTHOR_ASSOCIATION: ${{ github.event.pull_request.author_association }}
+        run: node "$RUNNER_TEMP/validate.js" --pr
+
+      - name: Make sure the tree still renders
+        run: node scripts/generate-tree.js
+
+      - name: Run unit tests
+        run: npm test

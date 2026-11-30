@@ -1,0 +1,60 @@
+# 🎄 Community Christmas Tree
+
+**Hang your own ornament on a tree shared by developers all over the world — just by opening a Pull Request.**
+
+Perfect for your first open-source contribution: fork, add one small JSON file, open a PR. Once it's merged, a GitHub Action redraws the tree with your ornament on it.
+
+<p align="center">
+  <img src="assets/tree.svg" alt="The community Christmas tree, decorated with ornaments from every contributor" width="600">
+</p>
+
+## Hang your ornament in 4 steps
+
+1. **[Fork this repository](../../fork).**
+2. **Create `ornaments/<your-github-username>.json`:**
+
+   ```json
+   {
+     "username": "your-github-username",
+     "color": "#e63946",
+     "emoji": "🎅",
+     "shape": "bauble",
+     "message": "Happy holidays from the open-source world!"
+   }
+   ```
+
+3. **Commit** it on a new branch.
+4. **Open a Pull Request.** Automated checks will tell you if anything needs fixing.
+
+| Field | Required | Rules |
+| :--- | :---: | :--- |
+| `username` | ✅ | Your GitHub username. Must match the filename. |
+| `color` | ✅ | 6-digit hex code, e.g. `#2a9d8f`. |
+| `emoji` | | A single emoji. Defaults to 🎄. |
+| `shape` | | `bauble`, `star`, `gift` or `snowflake`. Defaults to `bauble`. |
+| `message` | | Up to 80 characters of plain text. |
+
+Need colour ideas or help with Git? See **[CONTRIBUTING.md](CONTRIBUTING.md)**.
+
+> Please don't edit `assets/tree.svg` or this README by hand — both are regenerated automatically.
+
+## Who's on the tree
+
+<!-- ORNAMENTS_START -->
+
+**1 ornament** hanging on the tree so far:
+
+- 🐙 [@octocat](https://github.com/octocat) — Happy Holidays and zero production deploys\!
+
+<!-- ORNAMENTS_END -->
+
+## How it works
+
+- Every contributor owns one file in [`ornaments/`](ornaments), so simultaneous PRs never conflict.
+- [`scripts/validate.js`](scripts/validate.js) checks each ornament's schema, filename and content on every PR.
+- [`scripts/generate-tree.js`](scripts/generate-tree.js) places the ornaments deterministically (golden-angle distribution inside the tree's silhouette), renders an animated SVG using only CSS, and refreshes the list above.
+- Everything runs on plain Node.js — no dependencies to install.
+
+## License
+
+[MIT](LICENSE)

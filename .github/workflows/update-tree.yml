@@ -1,0 +1,44 @@
+name: Update tree
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'ornaments/**'
+      - 'scripts/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# Merges that land close together queue up instead of racing to push.
+concurrency:
+  group: update-tree
+  cancel-in-progress: false
+
+jobs:
+  render:
+    name: Render tree.svg and README
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Generate tree
+        run: node scripts/generate-tree.js
+
+      - name: Commit and push changes
+        run: |
+          if git diff --quiet -- assets/tree.svg README.md; then
+            echo "Tree is already up to date."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/tree.svg README.md
+          git commit -m "🎄 Update tree"
+          git pull --rebase origin main
+          git push origin HEAD:main

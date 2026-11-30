@@ -1,0 +1,6 @@
+node_modules/
+.DS_Store
+*.log
+
+# Local design notes
+community_christmas_tree_blueprint.md

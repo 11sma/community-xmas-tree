@@ -1,0 +1,15 @@
+{
+  "name": "community-christmas-tree",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Hang your ornament on a shared SVG Christmas tree by opening a Pull Request.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "validate": "node scripts/validate.js",
+    "build": "node scripts/generate-tree.js",
+    "test": "node --test"
+  }
+}
