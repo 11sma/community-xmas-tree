@@ -21,24 +21,37 @@ jobs:
     name: Render tree.svg and README
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
+      # Always build from the tip of main (not the commit that triggered the run),
+      # so a queued run includes the bot commit from the run before it.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
-          node-version: 22
+          ref: main
 
-      - name: Generate tree
-        run: node scripts/generate-tree.js
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24
 
-      - name: Commit and push changes
+      - name: Generate, commit and push
         run: |
-          if git diff --quiet -- assets/tree.svg README.md; then
-            echo "Tree is already up to date."
-            exit 0
-          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add assets/tree.svg README.md
-          git commit -m "🎄 Update tree"
-          git pull --rebase origin main
-          git push origin HEAD:main
+
+          # If main moves while we work, start again from the new tip and regenerate
+          # instead of rebasing (generated files would conflict).
+          for attempt in 1 2 3; do
+            node scripts/generate-tree.js
+            if git diff --quiet -- assets/tree.svg README.md; then
+              echo "Tree is already up to date."
+              exit 0
+            fi
+            git add assets/tree.svg README.md
+            git commit -m "🎄 Update tree"
+            if git push origin HEAD:main; then
+              exit 0
+            fi
+            echo "main changed during the run (attempt $attempt); retrying from the latest commit."
+            git fetch origin main
+            git reset --hard origin/main
+          done
+          echo "::error::Could not push the updated tree after 3 attempts."
+          exit 1

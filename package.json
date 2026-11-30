@@ -5,7 +5,7 @@
   "description": "Hang your ornament on a shared SVG Christmas tree by opening a Pull Request.",
   "license": "MIT",
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "scripts": {
     "validate": "node scripts/validate.js",

@@ -1,4 +1,8 @@
-name: Validate ornament
+name: Preview ornament
+
+# Runs the PR's own code (validator, renderer, tests) with a read-only token and no
+# secrets. It gives contributors fast feedback but is NOT a security control: on
+# `pull_request` a PR can edit this very file. The trusted gate is check-pr.yml.
 
 on:
   pull_request:
@@ -8,36 +12,20 @@ permissions:
   contents: read
 
 jobs:
-  validate:
-    name: Validate ornament
+  preview:
+    name: Validate, render and test
     runs-on: ubuntu-latest
     steps:
-      - name: Check out the PR merge commit
-        uses: actions/checkout@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
-          # The merge commit plus its first parent (the base branch) is all we need for the diff.
-          fetch-depth: 2
           persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
-          node-version: 22
+          node-version: 24
 
-      # Use the validator from the base branch so a PR can't loosen the rules it is checked against.
-      - name: Load the trusted validator from the base branch
-        run: |
-          if git cat-file -e HEAD^1:scripts/validate.js 2>/dev/null; then
-            git show HEAD^1:scripts/validate.js > "$RUNNER_TEMP/validate.js"
-          else
-            cp scripts/validate.js "$RUNNER_TEMP/validate.js"
-          fi
-
-      - name: Validate changed files and ornaments
-        env:
-          TREE_ROOT: ${{ github.workspace }}
-          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
-          AUTHOR_ASSOCIATION: ${{ github.event.pull_request.author_association }}
-        run: node "$RUNNER_TEMP/validate.js" --pr
+      - name: Validate all ornaments
+        run: node scripts/validate.js
 
       - name: Make sure the tree still renders
         run: node scripts/generate-tree.js

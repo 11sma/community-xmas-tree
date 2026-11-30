@@ -1,0 +1,46 @@
+name: Check ornament PR
+
+# SECURITY: `pull_request_target` runs this workflow file and scripts/ from the BASE
+# branch, so a pull request cannot weaken the check. Never add a step that checks out,
+# installs or runs code from the PR here — the PR's files are only read as data
+# through the GitHub API by scripts/check-pr.js.
+# Make this the required status check for `main`.
+
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  check:
+    name: Ornament rules
+    runs-on: ubuntu-latest
+    outputs:
+      # "true" only for a single own-ornament change by a regular account at least
+      # MIN_ACCOUNT_AGE_DAYS old. A future auto-merge job should require this.
+      auto_merge_eligible: ${{ steps.check.outputs.auto_merge_eligible }}
+    steps:
+      - name: Check out the base branch (trusted code only)
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24
+
+      - name: Check changed files and ornament contents
+        id: check
+        env:
+          MIN_ACCOUNT_AGE_DAYS: 30
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          AUTHOR_ASSOCIATION: ${{ github.event.pull_request.author_association }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/check-pr.js

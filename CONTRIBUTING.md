@@ -61,7 +61,7 @@ Once a maintainer merges your PR, the tree is redrawn automatically within a min
 | `color` | string | ✅ | 6-digit hex code: `^#[0-9A-Fa-f]{6}$`. |
 | `emoji` | string | | Exactly one emoji. Default: `🎄`. |
 | `shape` | string | | `"bauble"`, `"star"`, `"gift"` or `"snowflake"`. Default: `"bauble"`. |
-| `message` | string | | Max 80 characters, single line, plain text. |
+| `message` | string | | Max 80 characters, single line, plain text. No links. |
 
 No other fields are allowed.
 
@@ -88,7 +88,7 @@ Any single emoji works (including skin tones and combined ones like 🧑‍🎄)
 | Winter | ❄️ 🌨️ 🛷 🧣 🧤 🧦 |
 | Treats | 🍪 🥛 🍬 🍭 🧁 🍫 ☕ 🥂 🍾 |
 | Celebration | 🎶 🎉 🎊 |
-| Developer spirit | 🐙 🚀 💻 🐛 🤖 ☕ |
+| Developer spirit | 🐙 🚀 💻 🐛 🤖 🧑‍💻 |
 
 ### Shapes
 
@@ -99,7 +99,7 @@ Any single emoji works (including skin tones and combined ones like 🧑‍🎄)
 
 ## Testing locally (optional)
 
-You only need [Node.js](https://nodejs.org/) 20 or newer. There's nothing to install.
+You only need [Node.js](https://nodejs.org/) 22 or newer. There's nothing to install.
 
 ```bash
 node scripts/validate.js        # check every ornament
@@ -108,3 +108,19 @@ npm test                        # run the unit tests
 ```
 
 Open `assets/tree.svg` in your browser to preview the tree. Please **don't commit** the regenerated `assets/tree.svg` or `README.md`; the bot does that after merge.
+
+## For maintainers
+
+The PR checks are split on purpose:
+
+- **Check ornament PR** (`check-pr.yml`, `pull_request_target`) is the security gate. It runs from `main`, never executes PR code, and reads the PR's files only as data through the GitHub API. **Make "Ornament rules" a required status check** on `main`.
+  It also reports whether the PR is **eligible for auto-merge** (job output `auto_merge_eligible` and the job summary). That needs exactly one changed file (the author's own ornament) from a regular account at least `MIN_ACCOUNT_AGE_DAYS` (30) days old. Newer accounts still pass the check; they just get a human review, which slows down floods of throwaway accounts. Any future auto-merge job must require this output and should also cap merges per day.
+- **Preview ornament** (`validate-pr.yml`, `pull_request`) runs the PR's own validator, renderer and tests for quick feedback. A PR can edit this workflow, so never rely on it for security.
+
+Recommended repository settings:
+
+- *Settings → Actions → General → Workflow permissions*: **Read and write**, so `update-tree.yml` can push the regenerated tree. Every workflow narrows its own permissions.
+- *Settings → Actions → General → Fork pull request workflows*: require approval for first-time contributors.
+- Protect `main`: require a pull request and the "Ornament rules" check; allow `github-actions[bot]` to push if you restrict pushes.
+- Add a `.github/CODEOWNERS` with `/.github/ @your-username` and `/scripts/ @your-username`, and require code-owner review, so changes to automation always get a human review.
+- Review any change to `.github/workflows/` or `scripts/` with care: those run with write access after merge.

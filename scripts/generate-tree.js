@@ -55,7 +55,8 @@ function computeLayout(count) {
     scale,
     radius,
     width,
-    height: Math.ceil(baseY + 100),
+    // Trunk, snowy ground and caption sit below the tree and grow with it.
+    height: Math.ceil(baseY + 100 * scale),
     cx: width / 2,
     apexY,
     baseY,
@@ -213,7 +214,7 @@ function renderShape(o, x, y, r) {
         `<rect x="${f(x - w / 2)}" y="${f(top)}" width="${f(w)}" height="${f(h)}" rx="2" fill="${c}"/>`,
         `<rect x="${f(x - w / 2)}" y="${f(top)}" width="${f(w)}" height="${f(h)}" rx="2" fill="url(#shade)"/>`,
         `<rect x="${f(x - r * 0.15)}" y="${f(top)}" width="${f(r * 0.3)}" height="${f(h)}" fill="#fff" fill-opacity=".85"/>`,
-        `<rect x="${f(x - w / 2)}" y="${f(y - r * 0.15 + 0.05 * r)}" width="${f(w)}" height="${f(r * 0.3)}" fill="#fff" fill-opacity=".85"/>`,
+        `<rect x="${f(x - w / 2)}" y="${f(top + h / 2 - r * 0.15)}" width="${f(w)}" height="${f(r * 0.3)}" fill="#fff" fill-opacity=".85"/>`,
         `<ellipse cx="${f(x - r * 0.32)}" cy="${f(top - 2)}" rx="${f(r * 0.32)}" ry="${f(r * 0.2)}" fill="#fff" fill-opacity=".9"/>`,
         `<ellipse cx="${f(x + r * 0.32)}" cy="${f(top - 2)}" rx="${f(r * 0.32)}" ry="${f(r * 0.2)}" fill="#fff" fill-opacity=".9"/>`,
       ];
@@ -303,6 +304,7 @@ function renderSvg(ornaments) {
       <stop offset=".45" stop-color="#fff" stop-opacity="0"/>
       <stop offset="1" stop-color="#000" stop-opacity=".35"/>
     </radialGradient>
+    <clipPath id="frame"><rect width="${L.width}" height="${L.height}" rx="24"/></clipPath>
     <filter id="glow" x="-100%" y="-100%" width="300%" height="300%">
       <feGaussianBlur stdDeviation="2.2" result="b"/>
       <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
@@ -330,7 +332,8 @@ function renderSvg(ornaments) {
     @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
   </style>
 
-  <rect width="100%" height="100%" rx="24" fill="url(#sky)"/>
+  <g clip-path="url(#frame)">
+  <rect width="100%" height="100%" fill="url(#sky)"/>
 
   <g id="trunk">
     <rect x="${f(L.cx - trunkW / 2)}" y="${f(L.baseY - 10)}" width="${f(trunkW)}" height="${f(56 * L.scale)}" rx="4" fill="#6b4226"/>
@@ -353,6 +356,8 @@ function renderSvg(ornaments) {
 
   <g id="snow">
     ${renderSnow(L)}
+  </g>
+
   </g>
 
   <text x="${f(L.cx)}" y="${L.height - 14}" text-anchor="middle" font-family="system-ui,-apple-system,'Segoe UI',sans-serif" font-size="14" fill="#cfe0ff" fill-opacity=".85">${escapeXml(caption)}</text>

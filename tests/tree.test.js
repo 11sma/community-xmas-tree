@@ -2,7 +2,14 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { validateOrnament, checkPullRequestScope, isSingleEmoji } = require('../scripts/validate');
+const {
+  validateOrnament,
+  checkPullRequestScope,
+  isSingleEmoji,
+  loadOrnaments,
+  escapeCommandData,
+  escapeCommandProperty,
+} = require('../scripts/validate');
 const {
   escapeXml,
   escapeMarkdown,
@@ -41,7 +48,7 @@ test('rejects bad fields', () => {
 });
 
 test('accepts compound emojis as one character', () => {
-  for (const e of ['👩‍💻', '🇪🇸', '❄️', '1️⃣', '👋🏽']) assert.ok(isSingleEmoji(e), e);
+  for (const e of ['👩\u200D💻', '🇪🇸', '❄️', '1️\u20E3', '👋🏽']) assert.ok(isSingleEmoji(e), e);
 });
 
 test('message length counts characters, not UTF-16 units', () => {
@@ -116,4 +123,154 @@ test('README section is replaced between markers', () => {
   assert.match(out, /<!-- ORNAMENTS_END -->\noutro$/);
   assert.ok(!out.includes('old'));
   assert.throws(() => updateReadme('no markers', [valid]));
+});
+
+// Regression tests for issues found in code review.
+
+test('rejects pseudo-emojis that smuggle ASCII', () => {
+  for (const e of ['[\u20E3', '<\u20E3', 'a\u20E3', '🎄' + '\u0301'.repeat(40)]) assert.ok(!isSingleEmoji(e), JSON.stringify(e));
+  for (const e of ['#️\u20E3', '*️\u20E3', '7️\u20E3', '🏴󠁧󠁢󠁳󠁣󠁴󠁿']) assert.ok(isSingleEmoji(e), e);
+});
+
+test('rejects Unicode line separators and bidi marks in messages', () => {
+  for (const ch of ['\u2028', '\u2029', '\u200E', '\u061C']) {
+    const { errors } = validateOrnament({ ...valid, message: `a${ch}b` }, 'octocat.json');
+    assert.equal(errors.length, 1, JSON.stringify(ch));
+  }
+});
+
+test('user text cannot inject GitHub workflow commands', () => {
+  const { errors } = validateOrnament({ ...valid, 'x\n::error::injected': 1 }, 'octocat.json');
+  assert.ok(!errors[0].includes('\n'));
+  assert.equal(escapeCommandData('a\n::x%'), 'a%0A::x%25');
+  assert.equal(escapeCommandProperty('a,b:c'), 'a%2Cb%3Ac');
+});
+
+test('hidden files in ornaments/ are ignored locally', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ornaments-'));
+  fs.writeFileSync(path.join(dir, '.DS_Store'), 'junk');
+  fs.writeFileSync(path.join(dir, 'octocat.json'), JSON.stringify(valid));
+  const { ornaments, problems } = loadOrnaments(dir);
+  fs.rmSync(dir, { recursive: true });
+  assert.deepEqual(problems, []);
+  assert.equal(ornaments.length, 1);
+});
+
+test('trunk, ground and caption stay inside the canvas for big trees', () => {
+  for (const n of [1, 100, 400, 1000]) {
+    const L = computeLayout(n);
+    assert.ok(L.baseY + 68 * L.scale < L.height - 30, `ground overflows for n=${n}`);
+    assert.ok(L.baseY - 10 + 56 * L.scale < L.height - 30, `trunk overflows for n=${n}`);
+  }
+});
+
+// Security review regression tests.
+
+test('PR scope fails closed when the author is unknown', () => {
+  const problems = checkPullRequestScope({ changes: [{ status: 'A', file: 'ornaments/x.json' }], author: '', association: 'NONE' });
+  assert.equal(problems.length, 1);
+});
+
+test('messages reject links, invisible characters and Zalgo text', () => {
+  const bad = ['visit https://spam.example', 'see www.spam.example', 'zero\u200Bwidth', 'a\u2060b', 'Z' + '\u0301'.repeat(250), 'Zalgo' + '\u0301'.repeat(12)];
+  for (const message of bad) {
+    assert.ok(validateOrnament({ ...valid, message }, 'octocat.json').errors.length, JSON.stringify(message));
+  }
+  // Emoji sequences inside a message still work (they need ZWJ and tag characters).
+  const ok = 'Coding 👩\u200D💻 from 🏴\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F} – node.js rocks, Tiếng Việt, नमस्ते';
+  assert.deepEqual(validateOrnament({ ...valid, message: ok }, 'octocat.json').errors, []);
+});
+
+test('raw file validation rejects bad UTF-8 and does not echo JSON input', () => {
+  const { validateOrnamentBuffer } = require('../scripts/validate');
+  assert.match(validateOrnamentBuffer(Buffer.from([0x7b, 0xff, 0x7d]), 'octocat.json').errors[0], /UTF-8/);
+  const { errors } = validateOrnamentBuffer(Buffer.from('{"username": SECRET_PAYLOAD'), 'octocat.json');
+  assert.ok(!errors[0].includes('SECRET_PAYLOAD'));
+});
+
+test('trusted PR check enforces the rules using only API data', async () => {
+  const { checkPullRequest } = require('../scripts/check-pr');
+  const realFetch = global.fetch;
+  const env = { ...process.env };
+  Object.assign(process.env, {
+    GITHUB_TOKEN: 't',
+    GITHUB_REPOSITORY: 'org/tree',
+    PR_NUMBER: '1',
+    HEAD_REPO: 'mona/tree',
+    HEAD_SHA: 'a'.repeat(40),
+    PR_AUTHOR: 'mona',
+    AUTHOR_ASSOCIATION: 'NONE',
+  });
+
+  const run = async (files, contents = {}) => {
+    global.fetch = async (url) => {
+      const u = new URL(url);
+      let body;
+      if (u.pathname === '/repos/org/tree/pulls/1/files') body = u.searchParams.get('page') === '1' ? files : [];
+      else if (u.pathname.startsWith('/repos/mona/tree/contents/')) body = contents[decodeURIComponent(u.pathname.slice(26))];
+      return body === undefined ? { ok: false, status: 404 } : { ok: true, json: async () => body };
+    };
+    return checkPullRequest();
+  };
+  const file = (data) => ({ type: 'file', encoding: 'base64', content: Buffer.from(JSON.stringify(data)).toString('base64') });
+  const mona = { username: 'mona', color: '#123456' };
+
+  try {
+    assert.deepEqual(await run([{ status: 'added', filename: 'ornaments/mona.json' }], { 'ornaments/mona.json': file(mona) }), []);
+
+    const touchesReadme = await run([{ status: 'modified', filename: 'README.md' }]);
+    assert.equal(touchesReadme.length, 1);
+
+    const symlink = await run([{ status: 'added', filename: 'ornaments/mona.json' }], { 'ornaments/mona.json': { type: 'symlink' } });
+    assert.match(symlink[0].errors[0], /regular files/);
+
+    const badContent = await run([{ status: 'added', filename: 'ornaments/mona.json' }], {
+      'ornaments/mona.json': file({ ...mona, message: 'buy now https://spam.example' }),
+    });
+    assert.match(badContent[0].errors[0], /links/);
+
+    // Renaming someone else's ornament onto your name is a delete of theirs.
+    const rename = await run([{ status: 'renamed', previous_filename: 'ornaments/octocat.json', filename: 'ornaments/mona.json' }], {
+      'ornaments/mona.json': file(mona),
+    });
+    assert.ok(rename.some((p) => p.file === 'ornaments/octocat.json'));
+
+    // A case-variant of an existing ornament is a duplicate, even for maintainers.
+    process.env.PR_AUTHOR = 'OctoCat';
+    process.env.AUTHOR_ASSOCIATION = 'OWNER';
+    const dup = await run([{ status: 'added', filename: 'ornaments/OctoCat.json' }], {
+      'ornaments/OctoCat.json': file({ username: 'OctoCat', color: '#123456' }),
+    });
+    assert.match(dup[0].errors[0], /already exists/);
+  } finally {
+    global.fetch = realFetch;
+    process.env = env;
+  }
+});
+
+test('auto-merge is only for one own-ornament change by an established account', () => {
+  const { autoMergeBlockers } = require('../scripts/check-pr');
+  const now = Date.parse('2026-12-01T00:00:00Z');
+  const oldUser = { type: 'User', created_at: '2020-01-01T00:00:00Z' };
+  const base = { problems: [], changes: [{ status: 'A', file: 'ornaments/Mona.json' }], author: 'mona', user: oldUser, now };
+
+  assert.deepEqual(autoMergeBlockers(base), []);
+  assert.deepEqual(autoMergeBlockers({ ...base, changes: [{ status: 'M', file: 'ornaments/mona.json' }] }), []);
+
+  const blocked = (overrides, pattern) => {
+    const reasons = autoMergeBlockers({ ...base, ...overrides });
+    assert.ok(reasons.some((r) => pattern.test(r)), `expected ${pattern}, got ${JSON.stringify(reasons)}`);
+  };
+  blocked({ user: { type: 'User', created_at: '2026-11-20T00:00:00Z' } }, /younger than 30 days/);
+  blocked({ user: { type: 'User', created_at: 'not a date' } }, /younger than/);
+  blocked({ user: { type: 'Bot', created_at: '2020-01-01T00:00:00Z' } }, /regular user/);
+  blocked({ user: null }, /regular user/);
+  blocked({ problems: [{ file: 'x', errors: ['bad'] }] }, /ornament rules/);
+  blocked({ changes: [{ status: 'D', file: 'ornaments/mona.json' }] }, /exactly one file/);
+  blocked({ changes: [...base.changes, { status: 'M', file: 'README.md' }] }, /exactly one file/);
+  blocked({ changes: [] }, /exactly one file/);
+  assert.deepEqual(autoMergeBlockers({ ...base, minAgeDays: 7, user: { type: 'User', created_at: '2026-11-20T00:00:00Z' } }), []);
 });

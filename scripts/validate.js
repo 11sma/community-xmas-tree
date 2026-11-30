@@ -4,20 +4,16 @@
 /**
  * Validates every ornament in `ornaments/`.
  *
- * Usage:
- *   node scripts/validate.js          # validate all ornament files
- *   node scripts/validate.js --pr     # also check the PR's changed files (used in CI)
+ * Usage: node scripts/validate.js
  *
- * PR mode reads these environment variables:
- *   PR_AUTHOR           GitHub login of the PR author
- *   AUTHOR_ASSOCIATION  OWNER | MEMBER | COLLABORATOR | CONTRIBUTOR | ...
- *   DIFF_BASE           git ref to diff against (default: HEAD^1, the base side of the PR merge commit)
- *   TREE_ROOT           repository root (default: parent of this script's directory)
+ * Env: TREE_ROOT  repository root (default: parent of this script's directory)
+ *
+ * The PR ownership/scope rules live in checkPullRequestScope() and are enforced
+ * by scripts/check-pr.js, which runs from the trusted base branch.
  */
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { execFileSync } = require('node:child_process');
 
 const ROOT = process.env.TREE_ROOT ? path.resolve(process.env.TREE_ROOT) : path.resolve(__dirname, '..');
 const ORNAMENTS_DIR = path.join(ROOT, 'ornaments');
@@ -30,15 +26,30 @@ const COLOR_RE = /^#[0-9A-Fa-f]{6}$/;
 const MAX_MESSAGE_LENGTH = 80;
 const MAX_FILE_BYTES = 2048;
 const MAINTAINER_ROLES = ['OWNER', 'MEMBER', 'COLLABORATOR'];
-// Control characters and bidi overrides have no place in a one-line message.
-const FORBIDDEN_TEXT_RE = /[\p{Cc}\u202A-\u202E\u2066-\u2069]/u;
+const ORNAMENT_PATH_RE = /^ornaments\/([^/]+)\.json$/;
+// Control characters, line/paragraph separators and bidi controls have no place in a one-line message.
+const FORBIDDEN_TEXT_RE = /[\p{Cc}\p{Zl}\p{Zp}\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/u;
+// Invisible format characters (zero-width space, word joiner, BOM...) are only allowed when an
+// emoji needs them: ZWJ (U+200D) and the tag characters used by subdivision flags.
+const INVISIBLE_RE = /(?![\u200D\u{E0020}-\u{E007F}])\p{Cf}/u;
+// Keep the public README free of link spam.
+const LINK_RE = /:\/\/|\bwww\./i;
+const MAX_MESSAGE_CODE_UNITS = 200;
+const MAX_MARKS_PER_CHARACTER = 6; // enough for real scripts, blocks stacked "Zalgo" text
+const MAX_EMOJI_CODE_UNITS = 32; // the longest standard emoji sequences are well under this
+const KEYCAP_RE = /^[0-9#*]\uFE0F?\u20E3$/u;
 
 const segmenter = new Intl.Segmenter('en', { granularity: 'grapheme' });
 const graphemes = (str) => Array.from(segmenter.segment(str), (s) => s.segment);
 
 function isSingleEmoji(str) {
+  if (str.length > MAX_EMOJI_CODE_UNITS) return false;
   const parts = graphemes(str);
-  return parts.length === 1 && /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20E3/u.test(parts[0]);
+  if (parts.length !== 1) return false;
+  const [g] = parts;
+  if (KEYCAP_RE.test(g)) return true;
+  // Apart from keycaps, a real emoji never contains ASCII (blocks things like "[" + U+20E3).
+  return !/[\x00-\x7F]/.test(g) && /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(g);
 }
 
 /** Validates one parsed ornament against its filename. Returns { errors, ornament }. */
@@ -52,7 +63,8 @@ function validateOrnament(data, fileName) {
 
   for (const key of Object.keys(data)) {
     if (!ALLOWED_FIELDS.includes(key)) {
-      errors.push(`Unknown field "${key}". Allowed fields: ${ALLOWED_FIELDS.join(', ')}.`);
+      const shown = JSON.stringify(key.length > 40 ? `${key.slice(0, 40)}…` : key);
+      errors.push(`Unknown field ${shown}. Allowed fields: ${ALLOWED_FIELDS.join(', ')}.`);
     }
   }
 
@@ -84,8 +96,15 @@ function validateOrnament(data, fileName) {
       if (length > MAX_MESSAGE_LENGTH) {
         errors.push(`"message" is ${length} characters long; the maximum is ${MAX_MESSAGE_LENGTH}.`);
       }
-      if (FORBIDDEN_TEXT_RE.test(message)) {
-        errors.push('"message" must be a single line of plain text (no control characters).');
+      const tooManyMarks = graphemes(message).some((g) => (g.match(/\p{M}/gu) || []).length > MAX_MARKS_PER_CHARACTER);
+      if (message.length > MAX_MESSAGE_CODE_UNITS || tooManyMarks) {
+        errors.push('"message" uses too many combining characters.');
+      }
+      if (FORBIDDEN_TEXT_RE.test(message) || INVISIBLE_RE.test(message)) {
+        errors.push('"message" must be a single line of plain text (no control or invisible characters).');
+      }
+      if (LINK_RE.test(message)) {
+        errors.push('"message" must not contain links.');
       }
     }
   }
@@ -104,23 +123,31 @@ function validateOrnament(data, fileName) {
   };
 }
 
-/** Reads and validates one file from disk. */
-function validateOrnamentFile(filePath) {
-  const fileName = path.basename(filePath);
-  if (!/^[^/]+\.json$/.test(fileName)) {
+/** Validates the raw bytes of an ornament file (from disk or from the GitHub API). */
+function validateOrnamentBuffer(buffer, fileName) {
+  if (!fileName.endsWith('.json')) {
     return { errors: ['Ornament files must use the ".json" extension.'], ornament: null };
   }
+  if (buffer.length > MAX_FILE_BYTES) {
+    return { errors: [`File is ${buffer.length} bytes; the maximum is ${MAX_FILE_BYTES}.`], ornament: null };
+  }
+  let data;
+  try {
+    data = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(buffer).replace(/^\uFEFF/, ''));
+  } catch (err) {
+    // Don't echo the parser message: it can quote attacker-controlled input.
+    return { errors: [err instanceof SyntaxError ? 'Invalid JSON syntax.' : 'File is not valid UTF-8.'], ornament: null };
+  }
+  return validateOrnament(data, fileName);
+}
+
+/** Reads and validates one file from disk. */
+function validateOrnamentFile(filePath) {
   const size = fs.statSync(filePath).size;
   if (size > MAX_FILE_BYTES) {
     return { errors: [`File is ${size} bytes; the maximum is ${MAX_FILE_BYTES}.`], ornament: null };
   }
-  let data;
-  try {
-    data = JSON.parse(fs.readFileSync(filePath, 'utf8').replace(/^\uFEFF/, ''));
-  } catch (err) {
-    return { errors: [`Invalid JSON: ${err.message}`], ornament: null };
-  }
-  return validateOrnament(data, fileName);
+  return validateOrnamentBuffer(fs.readFileSync(filePath), path.basename(filePath));
 }
 
 /**
@@ -133,8 +160,10 @@ function loadOrnaments(dir = ORNAMENTS_DIR) {
   const seen = new Map();
 
   const entries = fs.existsSync(dir) ? fs.readdirSync(dir, { withFileTypes: true }) : [];
+  entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)); // stable duplicate reports
   for (const entry of entries) {
-    if (entry.name === '.gitkeep') continue;
+    // Skip hidden files (.gitkeep, macOS .DS_Store...). The PR scope check still rejects committed ones.
+    if (entry.name.startsWith('.')) continue;
     const rel = path.posix.join('ornaments', entry.name);
     if (!entry.isFile()) {
       problems.push({ file: rel, errors: ['Only plain files are allowed in ornaments/.'] });
@@ -166,16 +195,19 @@ function loadOrnaments(dir = ORNAMENTS_DIR) {
 function checkPullRequestScope({ changes, author, association }) {
   const problems = [];
   const isMaintainer = MAINTAINER_ROLES.includes(String(association).toUpperCase());
+  if (!isMaintainer && !author) {
+    return [{ file: '(pull request)', errors: ['Could not determine the PR author.'] }];
+  }
 
   for (const { status, file } of changes) {
-    const match = /^ornaments\/([^/]+)\.json$/.exec(file);
+    const match = ORNAMENT_PATH_RE.exec(file);
     if (!match) {
       if (!isMaintainer) {
         problems.push({ file, errors: ['Contributors may only add or edit files inside ornaments/. Please revert this change.'] });
       }
       continue;
     }
-    if (!isMaintainer && author && match[1].toLowerCase() !== author.toLowerCase()) {
+    if (!isMaintainer && match[1].toLowerCase() !== author.toLowerCase()) {
       const verb = status === 'D' ? 'delete' : 'add or edit';
       problems.push({ file, errors: [`You can only ${verb} your own ornament: ornaments/${author}.json.`] });
     }
@@ -183,53 +215,29 @@ function checkPullRequestScope({ changes, author, association }) {
   return problems;
 }
 
-function getChangedFiles(base) {
-  const out = execFileSync('git', ['diff', '--name-status', '--no-renames', base, 'HEAD'], {
-    cwd: ROOT,
-    encoding: 'utf8',
-  });
-  return out
-    .split('\n')
-    .filter(Boolean)
-    .map((line) => {
-      const [status, file] = line.split('\t');
-      return { status: status[0], file };
-    });
-}
+// Workflow commands are line-based: user-controlled text must not be able to start a new command.
+const escapeCommandData = (s) => String(s).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+const escapeCommandProperty = (s) => escapeCommandData(s).replace(/:/g, '%3A').replace(/,/g, '%2C');
+const escapeSummary = (s) => String(s).replace(/[\r\n]+/g, ' ').replace(/[`<>]/g, (c) => `&#${c.charCodeAt(0)};`);
 
 function report(problems) {
   const inActions = process.env.GITHUB_ACTIONS === 'true';
   for (const { file, errors } of problems) {
     for (const error of errors) {
-      if (inActions) console.log(`::error file=${file}::${error}`);
+      if (inActions) console.log(`::error file=${escapeCommandProperty(file)}::${escapeCommandData(error)}`);
       else console.error(`✖ ${file}: ${error}`);
     }
   }
   if (process.env.GITHUB_STEP_SUMMARY) {
     const lines = problems.length
-      ? ['## ❌ Ornament validation failed', '', ...problems.flatMap(({ file, errors }) => errors.map((e) => `- \`${file}\`: ${e}`))]
+      ? ['## ❌ Ornament validation failed', '', ...problems.flatMap(({ file, errors }) => errors.map((e) => `- ${escapeSummary(file)}: ${escapeSummary(e)}`))]
       : ['## ✅ Your ornament looks great!', '', 'All checks passed. A maintainer will merge it soon. 🎄'];
     fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join('\n') + '\n');
   }
 }
 
 function main() {
-  const prMode = process.argv.includes('--pr');
-  const problems = [];
-
-  if (prMode) {
-    const changes = getChangedFiles(process.env.DIFF_BASE || 'HEAD^1');
-    problems.push(
-      ...checkPullRequestScope({
-        changes,
-        author: process.env.PR_AUTHOR,
-        association: process.env.AUTHOR_ASSOCIATION,
-      }),
-    );
-  }
-
-  const { ornaments, problems: fileProblems } = loadOrnaments();
-  problems.push(...fileProblems);
+  const { ornaments, problems } = loadOrnaments();
   report(problems);
 
   if (problems.length) {
@@ -242,11 +250,14 @@ function main() {
 if (require.main === module) main();
 
 module.exports = {
-  SHAPES,
-  MAX_MESSAGE_LENGTH,
+  ORNAMENT_PATH_RE,
   validateOrnament,
+  validateOrnamentBuffer,
   validateOrnamentFile,
   loadOrnaments,
   checkPullRequestScope,
   isSingleEmoji,
+  escapeCommandData,
+  escapeCommandProperty,
+  report,
 };

@@ -32,7 +32,7 @@ Perfect for your first open-source contribution: fork, add one small JSON file, 
 | `color` | ✅ | 6-digit hex code, e.g. `#2a9d8f`. |
 | `emoji` | | A single emoji. Defaults to 🎄. |
 | `shape` | | `bauble`, `star`, `gift` or `snowflake`. Defaults to `bauble`. |
-| `message` | | Up to 80 characters of plain text. |
+| `message` | | Up to 80 characters of plain text, no links. |
 
 Need colour ideas or help with Git? See **[CONTRIBUTING.md](CONTRIBUTING.md)**.
 
@@ -51,7 +51,7 @@ Need colour ideas or help with Git? See **[CONTRIBUTING.md](CONTRIBUTING.md)**.
 ## How it works
 
 - Every contributor owns one file in [`ornaments/`](ornaments), so simultaneous PRs never conflict.
-- [`scripts/validate.js`](scripts/validate.js) checks each ornament's schema, filename and content on every PR.
+- On every PR, [`scripts/check-pr.js`](scripts/check-pr.js) runs from the base branch and checks that you only touched your own ornament and that it follows the schema. It never runs code from the PR.
 - [`scripts/generate-tree.js`](scripts/generate-tree.js) places the ornaments deterministically (golden-angle distribution inside the tree's silhouette), renders an animated SVG using only CSS, and refreshes the list above.
 - Everything runs on plain Node.js — no dependencies to install.
 
