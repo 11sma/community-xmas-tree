@@ -42,8 +42,9 @@ Need colour ideas or help with Git? See **[CONTRIBUTING.md](CONTRIBUTING.md)**.
 
 <!-- ORNAMENTS_START -->
 
-**1 ornament** hanging on the tree so far:
+**2 ornaments** hanging on the tree so far:
 
+- 🐫 [@jccamel](https://github.com/jccamel) — Merry Christmas from the maintainer\! Hang yours too\.
 - 🐙 [@octocat](https://github.com/octocat) — Happy Holidays and zero production deploys\!
 
 <!-- ORNAMENTS_END -->
