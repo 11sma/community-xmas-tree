@@ -8,8 +8,13 @@ on:
       - 'scripts/**'
   workflow_dispatch:
 
+# The push uses TREE_BOT_TOKEN, a fine-grained token of a repository admin
+# (Contents: read & write on this repo only). GitHub does not let its own Actions bot
+# bypass a personal repository's ruleset, and "Protect main" requires PRs and the
+# "Ornament rules" check. The bot commit only touches assets/ and README.md, so it does
+# not retrigger this workflow. GITHUB_TOKEN itself only needs to read.
 permissions:
-  contents: write
+  contents: read
 
 # Merges that land close together queue up instead of racing to push.
 concurrency:
@@ -21,11 +26,21 @@ jobs:
     name: Render the trees and README
     runs-on: ubuntu-latest
     steps:
+      - name: Check that the bot token is configured
+        env:
+          TREE_BOT_TOKEN: ${{ secrets.TREE_BOT_TOKEN }}
+        run: |
+          if [ -z "$TREE_BOT_TOKEN" ]; then
+            echo "::error::Missing the TREE_BOT_TOKEN secret. See 'For maintainers' in CONTRIBUTING.md."
+            exit 1
+          fi
+
       # Always build from the tip of main (not the commit that triggered the run),
       # so a queued run includes the bot commit from the run before it.
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           ref: main
+          token: ${{ secrets.TREE_BOT_TOKEN }}
 
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:

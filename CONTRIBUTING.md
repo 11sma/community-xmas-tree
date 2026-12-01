@@ -119,8 +119,8 @@ The PR checks are split on purpose:
 
 Recommended repository settings:
 
-- *Settings → Actions → General → Workflow permissions*: **Read and write**, so `update-tree.yml` can push the regenerated tree. Every workflow narrows its own permissions.
+- **Bot token.** GitHub's own Actions bot cannot bypass a ruleset on a personal repository, so `update-tree.yml` pushes the regenerated tree with `TREE_BOT_TOKEN`: a [fine-grained token](https://github.com/settings/personal-access-tokens/new) of a repository admin, limited to this repository, with **Contents: Read and write** only. Save it in *Settings → Secrets and variables → Actions*. Renew it before it expires; when it is missing or expired, "Update tree" fails with a clear error and the tree simply isn't redrawn until it's fixed.
 - *Settings → Actions → General → Fork pull request workflows*: require approval for first-time contributors.
-- Protect `main`: require a pull request and the "Ornament rules" check; allow `github-actions[bot]` to push if you restrict pushes.
+- Protect `main` with a ruleset: block deletions and force pushes, require a pull request (0 approvals, code-owner review) and the "Ornament rules" check, and let the *Repository admin* role bypass it (that is what lets the bot token push).
 - Require code-owner review: `.github/CODEOWNERS` covers the workflows, scripts and tests, so changes to automation always get a human review.
 - Review any change to `.github/workflows/` or `scripts/` with care: those run with write access after merge.
