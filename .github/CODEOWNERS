@@ -1,0 +1,7 @@
+# Automation and docs that run with write access or define the rules need a maintainer's review.
+# Ornaments (ornaments/*.json) are guarded by the "Ornament rules" check instead.
+/.github/          @jccamel
+/scripts/          @jccamel
+/tests/            @jccamel
+/package.json      @jccamel
+/CONTRIBUTING.md   @jccamel
