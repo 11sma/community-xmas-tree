@@ -6,6 +6,9 @@ const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5)); // ≈ 2.39996 rad
 
 const LIGHT_COLORS = ['#ffd166', '#ff6b6b', '#4cc9f0', '#80ed99', '#f72585'];
 
+// The edition shown on the trees and the site.
+const YEAR = 2026;
+
 const EMOJI_FONT = "'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif";
 
 function escapeXml(str = '') {
@@ -115,4 +118,4 @@ function ornamentData(o) {
   return `data-user="${escapeXml(o.username)}" data-emoji="${escapeXml(o.emoji)}" data-message="${escapeXml(o.message)}"`;
 }
 
-module.exports = { ornamentData, GOLDEN_ANGLE, LIGHT_COLORS, EMOJI_FONT, escapeXml, f, prng, starPoints, quad, halfWidthAt, placeOrnaments, mix };
+module.exports = { YEAR, ornamentData, GOLDEN_ANGLE, LIGHT_COLORS, EMOJI_FONT, escapeXml, f, prng, starPoints, quad, halfWidthAt, placeOrnaments, mix };
