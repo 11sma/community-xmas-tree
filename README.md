@@ -5,7 +5,7 @@
 Perfect for your first open-source contribution: fork, add one small JSON file, open a PR. Once it's merged, a GitHub Action redraws the tree with your ornament on it.
 
 <p align="center">
-  <img src="assets/tree.svg" alt="The community Christmas tree, decorated with ornaments from every contributor" width="600">
+  <img src="assets/tree.svg" alt="The community Christmas tree, decorated with ornaments from every contributor" width="800">
 </p>
 
 ## Hang your ornament in 4 steps

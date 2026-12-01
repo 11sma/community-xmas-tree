@@ -104,10 +104,11 @@ test('ornaments stay inside the tree and do not overlap', () => {
 });
 
 test('layout scales with the number of ornaments', () => {
-  assert.equal(computeLayout(40).radius, 14);
-  assert.equal(computeLayout(41).radius, 10);
+  assert.equal(computeLayout(40).radius, 16);
+  assert.equal(computeLayout(41).radius, 12);
+  assert.ok(computeLayout(1).width >= 800);
   assert.ok(computeLayout(400).height > computeLayout(100).height);
-  assert.ok(computeLayout(400).tiers > 3);
+  assert.ok(computeLayout(400).tiers > computeLayout(100).tiers);
 });
 
 test('rendering is deterministic', () => {
@@ -162,8 +163,8 @@ test('hidden files in ornaments/ are ignored locally', () => {
 test('trunk, ground and caption stay inside the canvas for big trees', () => {
   for (const n of [1, 100, 400, 1000]) {
     const L = computeLayout(n);
-    assert.ok(L.baseY + 68 * L.scale < L.height - 30, `ground overflows for n=${n}`);
-    assert.ok(L.baseY - 10 + 56 * L.scale < L.height - 30, `trunk overflows for n=${n}`);
+    assert.ok(L.groundY + L.groundRy < L.height - 30, `ground overflows for n=${n}`);
+    assert.ok(L.trunkBottom < L.height - 30, `trunk overflows for n=${n}`);
   }
 });
 
@@ -273,4 +274,26 @@ test('auto-merge is only for one own-ornament change by an established account',
   blocked({ changes: [...base.changes, { status: 'M', file: 'README.md' }] }, /exactly one file/);
   blocked({ changes: [] }, /exactly one file/);
   assert.deepEqual(autoMergeBlockers({ ...base, minAgeDays: 7, user: { type: 'User', created_at: '2026-11-20T00:00:00Z' } }), []);
+});
+
+test('ornaments hang on actual branches, not in gaps between tiers', () => {
+  for (const n of [1, 30, 100, 400]) {
+    const L = computeLayout(n);
+    for (const p of placeOrnaments(n, L)) {
+      // The ornament must sit inside the straight sides of at least one tier.
+      const covered = L.tierShapes.some((t) => {
+        if (p.y < t.yt || p.y > t.yb) return false;
+        const half = t.topHalf + ((p.y - t.yt) / (t.yb - t.yt)) * (t.botHalf - t.topHalf);
+        return Math.abs(p.x - L.cx) + L.radius <= half;
+      });
+      assert.ok(covered, `ornament at (${p.x.toFixed(0)}, ${p.y.toFixed(0)}) is off the branches for n=${n}`);
+    }
+  }
+});
+
+test('the SVG has no unfilled stroke paths that would render as black shapes', () => {
+  const svg = renderSvg([valid]);
+  const ribbons = svg.slice(svg.indexOf('<g id="decorations"'), svg.indexOf('<g id="fairy-lights"'));
+  assert.match(ribbons, /<g fill="none">/);
+  assert.equal((svg.match(/<svg/g) || []).length, 1);
 });
