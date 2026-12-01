@@ -42,7 +42,7 @@ async function api(route) {
       authorization: `Bearer ${requireEnv('GITHUB_TOKEN')}`,
       accept: 'application/vnd.github+json',
       'x-github-api-version': '2022-11-28',
-      'user-agent': 'community-christmas-tree-check',
+      'user-agent': 'community-xmas-tree-check',
     },
   });
   if (!res.ok) throw new Error(`GitHub API returned ${res.status} for ${route}`);

@@ -331,7 +331,7 @@ function renderChrome(L, count) {
       ? 'the tree is bare · open a PR to hang the first ornament'
       : `${count} ornament${count === 1 ? '' : 's'} hung · open a PR to hang yours`;
   return `<g font-family="${MONO}" font-size="14">
-    <text x="24" y="38"><tspan fill="${GH.link}" font-weight="600">community-christmas-tree</tspan><tspan fill="${GH.muted}"> / assets / </tspan><tspan fill="${GH.text}" font-weight="600">tree-pixel.svg</tspan></text>
+    <text x="24" y="38"><tspan fill="${GH.link}" font-weight="600">community-xmas-tree</tspan><tspan fill="${GH.muted}"> / assets / </tspan><tspan fill="${GH.text}" font-weight="600">tree-pixel.svg</tspan></text>
     <text x="24" y="${footY}" fill="${GH.muted}">$ <tspan fill="${GH.text}">git push origin main</tspan></text>
     <text x="24" y="${footY + 22}" fill="${GH.text}"><tspan fill="${GH.success}">✔</tspan> ${escapeXml(summary)} <tspan class="cursor" fill="${GH.text}">█</tspan></text>
     <text x="${legendX}" y="${L.height - 25}" fill="${GH.muted}" font-size="11">Less</text>
