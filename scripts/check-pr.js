@@ -17,7 +17,7 @@
  * list of reasons it is not eligible) and to the job summary. scripts/auto-merge.js acts on it.
  *
  * Env: GITHUB_TOKEN, GITHUB_REPOSITORY, PR_NUMBER, PR_AUTHOR, AUTHOR_ASSOCIATION,
- *      HEAD_REPO (owner/name of the PR's head repo), HEAD_SHA,
+ *      BASE_REF (the PR's base branch), HEAD_SHA (the exact commit to check),
  *      MIN_ACCOUNT_AGE_DAYS (optional, default 30).
  */
 
@@ -27,7 +27,7 @@ const { ORNAMENT_PATH_RE, checkPullRequestScope, validateOrnamentBuffer, report 
 const { api } = require('./github-api');
 
 const ROOT = path.resolve(__dirname, '..');
-const MAX_API_FILES = 3000; // the "list PR files" endpoint stops at 3000 entries
+const MAX_COMPARE_FILES = 300; // the compare endpoint lists at most 300 files
 const DEFAULT_MIN_ACCOUNT_AGE_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -39,14 +39,20 @@ function requireEnv(name) {
 
 const encodePath = (p) => p.split('/').map(encodeURIComponent).join('/');
 
-async function listPullRequestFiles(repo, number) {
-  const files = [];
-  for (let page = 1; ; page++) {
-    const batch = await api(`/repos/${repo}/pulls/${number}/files?per_page=100&page=${page}`);
-    files.push(...batch);
-    if (batch.length < 100) break;
-  }
-  if (files.length >= MAX_API_FILES) throw new Error('This pull request changes too many files to check.');
+/**
+ * Lists the files the PR changes AS OF THE CHECKED COMMIT. The "list PR files" endpoint
+ * always describes the PR's current head, which may already be a newer push than HEAD_SHA;
+ * a verdict built from it could then be attached to (and auto-merge) a commit that was
+ * never inspected. Comparing the base branch with the exact SHA ties the file list, the
+ * contents and the merge to the same commit. Fork commits are reachable from the base
+ * repository, so this works for every PR.
+ */
+async function listChangedFiles(repo, baseRef, headSha) {
+  const cmp = await api(`/repos/${repo}/compare/${encodeURIComponent(baseRef)}...${headSha}`);
+  const files = cmp && cmp.files;
+  if (!Array.isArray(files)) throw new Error('Could not list the files changed by this pull request.');
+  // The compare endpoint returns at most MAX_COMPARE_FILES files; fail closed at the limit.
+  if (files.length >= MAX_COMPARE_FILES) throw new Error('This pull request changes too many files to check.');
 
   // Normalise to git-style statuses. A rename is a delete of the old path plus an add of the new one.
   const changes = [];
@@ -61,9 +67,10 @@ async function listPullRequestFiles(repo, number) {
   return changes;
 }
 
-async function fetchOrnament(headRepo, sha, file) {
-  const entry = await api(`/repos/${headRepo}/contents/${encodePath(file)}?ref=${sha}`);
-  if (Array.isArray(entry) || entry.type !== 'file') {
+async function fetchOrnament(repo, sha, file) {
+  const entry = await api(`/repos/${repo}/contents/${encodePath(file)}?ref=${sha}`);
+  // A symlink to another file in the repo comes back as that file, under the target's path.
+  if (Array.isArray(entry) || entry.type !== 'file' || entry.path !== file) {
     return { errors: ['Ornaments must be regular files (no symlinks, folders or submodules).'] };
   }
   if (entry.encoding !== 'base64' || typeof entry.content !== 'string') {
@@ -99,11 +106,12 @@ function autoMergeBlockers({ problems, changes, author, user, now = Date.now(), 
 async function runChecks() {
   const repo = requireEnv('GITHUB_REPOSITORY');
   const number = requireEnv('PR_NUMBER');
-  const headRepo = requireEnv('HEAD_REPO');
+  const baseRef = requireEnv('BASE_REF');
   const headSha = requireEnv('HEAD_SHA');
   if (!/^[0-9a-f]{40}$/.test(headSha)) throw new Error('Unexpected HEAD_SHA.');
+  if (!/^\d+$/.test(number)) throw new Error('Unexpected PR_NUMBER.');
 
-  const changes = await listPullRequestFiles(repo, number);
+  const changes = await listChangedFiles(repo, baseRef, headSha);
   const problems = checkPullRequestScope({
     changes,
     author: process.env.PR_AUTHOR,
@@ -129,7 +137,7 @@ async function runChecks() {
     }
     taken.set(key, file);
 
-    const { errors } = await fetchOrnament(headRepo, headSha, file);
+    const { errors } = await fetchOrnament(repo, headSha, file);
     if (errors.length) problems.push({ file, errors });
   }
 

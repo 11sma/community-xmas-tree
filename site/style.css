@@ -58,7 +58,7 @@ a:hover { text-decoration: underline; }
 }
 .x-btn:hover { background: #30363d; text-decoration: none; }
 .x-btn-primary { background: var(--green-strong); border-color: rgba(240, 246, 252, .1); color: #fff; }
-.x-btn-primary:hover { background: #2ea043; }
+.x-btn-primary:hover { background: #1a7f37; }
 
 main {
   max-width: 960px;

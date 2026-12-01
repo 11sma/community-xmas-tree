@@ -2,6 +2,9 @@
 <html lang="en" data-repo="{{REPO}}">
 <head>
   <meta charset="utf-8">
+  <!-- Only our own script runs; avatars come from GitHub. Inline styles are needed by the tree SVG. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://github.com https://avatars.githubusercontent.com; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Community Xmas Tree</title>
   <meta name="description" content="A Christmas tree decorated by developers from all over the world, one pull request at a time.">

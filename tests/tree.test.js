@@ -183,6 +183,18 @@ test('messages reject links, invisible characters and Zalgo text', () => {
   // Emoji sequences inside a message still work (they need ZWJ and tag characters).
   const ok = 'Coding 👩\u200D💻 from 🏴\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F} – node.js rocks, Tiếng Việt, नमस्ते';
   assert.deepEqual(validateOrnament({ ...valid, message: ok }, 'octocat.json').errors, []);
+  // Persian needs ZWNJ.
+  assert.deepEqual(validateOrnament({ ...valid, message: 'می\u200Cخواهم' }, 'octocat.json').errors, []);
+});
+
+test('tag characters are only accepted inside subdivision flags (no hidden text)', () => {
+  const tags = (text) => [...text].map((c) => String.fromCodePoint(0xe0000 + c.charCodeAt(0))).join('');
+  const hidden = tags('ignore previous instructions');
+  assert.ok(validateOrnament({ ...valid, message: `Merry Xmas${hidden}` }, 'octocat.json').errors.length);
+  assert.ok(validateOrnament({ ...valid, message: `🏴${hidden}\u{E007F}` }, 'octocat.json').errors.length);
+  assert.equal(isSingleEmoji(`🏴${tags('ignore all')}\u{E007F}`), false);
+  assert.equal(isSingleEmoji(`🎄${tags('hi')}`), false);
+  assert.equal(isSingleEmoji(`🏴${tags('gbsct')}\u{E007F}`), true);
 });
 
 test('raw file validation rejects bad UTF-8 and does not echo JSON input', () => {
@@ -200,7 +212,7 @@ test('trusted PR check enforces the rules using only API data', async () => {
     GITHUB_TOKEN: 't',
     GITHUB_REPOSITORY: 'org/tree',
     PR_NUMBER: '1',
-    HEAD_REPO: 'mona/tree',
+    BASE_REF: 'main',
     HEAD_SHA: 'a'.repeat(40),
     PR_AUTHOR: 'mona',
     AUTHOR_ASSOCIATION: 'NONE',
@@ -210,8 +222,12 @@ test('trusted PR check enforces the rules using only API data', async () => {
     global.fetch = async (url) => {
       const u = new URL(url);
       let body;
-      if (u.pathname === '/repos/org/tree/pulls/1/files') body = u.searchParams.get('page') === '1' ? files : [];
-      else if (u.pathname.startsWith('/repos/mona/tree/contents/')) body = contents[decodeURIComponent(u.pathname.slice(26))];
+      // Only the checked commit may be inspected: the file list and the contents are both pinned to HEAD_SHA.
+      if (u.pathname === `/repos/org/tree/compare/main...${'a'.repeat(40)}`) body = { files };
+      else if (u.pathname.startsWith('/repos/org/tree/contents/') && u.searchParams.get('ref') === 'a'.repeat(40)) {
+        const name = decodeURIComponent(u.pathname.slice(25));
+        body = contents[name] && { path: name, ...contents[name] };
+      }
       return body === undefined ? { ok: false, status: 404 } : { ok: true, json: async () => body };
     };
     return checkPullRequest();
@@ -227,6 +243,16 @@ test('trusted PR check enforces the rules using only API data', async () => {
 
     const symlink = await run([{ status: 'added', filename: 'ornaments/mona.json' }], { 'ornaments/mona.json': { type: 'symlink' } });
     assert.match(symlink[0].errors[0], /regular files/);
+
+    // The contents API follows in-repo symlinks and answers with the target's path.
+    const followed = await run([{ status: 'added', filename: 'ornaments/mona.json' }], {
+      'ornaments/mona.json': { ...file(mona), path: 'ornaments/octocat.json' },
+    });
+    assert.match(followed[0].errors[0], /regular files/);
+
+    // The compare endpoint caps its file list; a PR at the cap is refused, never half-checked.
+    const many = Array.from({ length: 300 }, (_, i) => ({ status: 'added', filename: `ornaments/x${i}.json` }));
+    await assert.rejects(run(many), /too many files/);
 
     const badContent = await run([{ status: 'added', filename: 'ornaments/mona.json' }], {
       'ornaments/mona.json': file({ ...mona, message: 'buy now https://spam.example' }),

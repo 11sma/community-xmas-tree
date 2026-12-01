@@ -29,9 +29,14 @@ const MAINTAINER_ROLES = ['OWNER', 'MEMBER', 'COLLABORATOR'];
 const ORNAMENT_PATH_RE = /^ornaments\/([^/]+)\.json$/;
 // Control characters, line/paragraph separators and bidi controls have no place in a one-line message.
 const FORBIDDEN_TEXT_RE = /[\p{Cc}\p{Zl}\p{Zp}\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/u;
-// Invisible format characters (zero-width space, word joiner, BOM...) are only allowed when an
-// emoji needs them: ZWJ (U+200D) and the tag characters used by subdivision flags.
-const INVISIBLE_RE = /(?![\u200D\u{E0020}-\u{E007F}])\p{Cf}/u;
+// Invisible format characters (zero-width space, word joiner, BOM...) are rejected, except the
+// joiners real text and emoji need (ZWNJ U+200C, ZWJ U+200D) and the tag characters of
+// subdivision flags. Tags anywhere else could hide a whole invisible sentence ("ASCII smuggling").
+const INVISIBLE_RE = /(?![\u200C\u200D\u{E0020}-\u{E007F}])\p{Cf}/u;
+const TAG_RE = /[\u{E0000}-\u{E007F}]/u;
+const TAG_FLAG_RE = /^\u{1F3F4}[\u{E0030}-\u{E0039}\u{E0061}-\u{E007A}]{2,6}\u{E007F}$/u;
+/** True when every tag character belongs to a well-formed subdivision flag such as 🏴󠁧󠁢󠁳󠁣󠁴󠁿. */
+const tagsOnlyInFlags = (str) => graphemes(str).every((g) => !TAG_RE.test(g) || TAG_FLAG_RE.test(g));
 // Keep the public README free of link spam.
 const LINK_RE = /:\/\/|\bwww\./i;
 const MAX_MESSAGE_CODE_UNITS = 200;
@@ -48,6 +53,7 @@ function isSingleEmoji(str) {
   if (parts.length !== 1) return false;
   const [g] = parts;
   if (KEYCAP_RE.test(g)) return true;
+  if (!tagsOnlyInFlags(g)) return false;
   // Apart from keycaps, a real emoji never contains ASCII (blocks things like "[" + U+20E3).
   return !/[\x00-\x7F]/.test(g) && /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(g);
 }
@@ -100,7 +106,7 @@ function validateOrnament(data, fileName) {
       if (message.length > MAX_MESSAGE_CODE_UNITS || tooManyMarks) {
         errors.push('"message" uses too many combining characters.');
       }
-      if (FORBIDDEN_TEXT_RE.test(message) || INVISIBLE_RE.test(message)) {
+      if (FORBIDDEN_TEXT_RE.test(message) || INVISIBLE_RE.test(message) || !tagsOnlyInFlags(message)) {
         errors.push('"message" must be a single line of plain text (no control or invisible characters).');
       }
       if (LINK_RE.test(message)) {

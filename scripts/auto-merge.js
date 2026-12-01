@@ -84,8 +84,12 @@ async function countRecentAutoMerges(repo, now = Date.now()) {
 /** Creates or updates this bot's single status comment on the PR. */
 async function upsertComment(repo, number, message) {
   const body = `${MARKER}\n${message}`;
-  const comments = await api(`/repos/${repo}/issues/${number}/comments?per_page=100`);
-  const mine = comments.find((c) => c.user && c.user.login === BOT_LOGIN && c.body.includes(MARKER));
+  let mine;
+  for (let page = 1; page <= 10 && !mine; page++) {
+    const comments = await api(`/repos/${repo}/issues/${number}/comments?per_page=100&page=${page}`);
+    mine = comments.find((c) => c.user && c.user.login === BOT_LOGIN && String(c.body).includes(MARKER));
+    if (comments.length < 100) break;
+  }
   if (mine) {
     if (mine.body !== body) await api(`/repos/${repo}/issues/comments/${mine.id}`, { method: 'PATCH', body: { body } });
   } else {
@@ -144,7 +148,13 @@ async function run(env = process.env, now = Date.now()) {
     return { action: 'refused' };
   }
 
-  await api(`/repos/${repo}/actions/workflows/update-tree.yml/dispatches`, { method: 'POST', body: { ref: 'main' } });
+  // The merge already happened: a failed dispatch must not skip the comment. The next push
+  // to ornaments/ or a manual "Update tree" run will redraw the tree anyway.
+  try {
+    await api(`/repos/${repo}/actions/workflows/update-tree.yml/dispatches`, { method: 'POST', body: { ref: 'main' } });
+  } catch (err) {
+    console.log(`::warning::Merged, but could not dispatch "Update tree" (${err.status || err.message}). Run it by hand.`);
+  }
   await upsertComment(
     repo,
     number,

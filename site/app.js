@@ -43,6 +43,7 @@
   const ornaments = new Map(); // lower-case username -> { user, emoji, message, node }
   let svg = null;
   let tipFor = null;
+  let tipTimer = 0;
   let lastPointer = 'mouse';
 
   const profileUrl = (user) => `https://github.com/${encodeURIComponent(user)}`;
@@ -72,8 +73,14 @@
       lastPointer === 'touch' ? 'Tap again to open profile ↗' : 'Click to open profile ↗';
     tip.hidden = false;
     tipFor = o;
+    placeTip();
+  }
 
-    const r = o.node.getBoundingClientRect();
+  /** Keeps the (position: fixed) card next to its ornament, above it when there is room. */
+  function placeTip() {
+    if (!tipFor) return;
+    const tip = els.tip;
+    const r = tipFor.node.getBoundingClientRect();
     const t = tip.getBoundingClientRect();
     const margin = 12;
     let left = r.left + r.width / 2 - t.width / 2;
@@ -85,6 +92,7 @@
   }
 
   function hideTip() {
+    window.clearTimeout(tipTimer);
     els.tip.hidden = true;
     tipFor = null;
   }
@@ -147,7 +155,8 @@
       if (focus) {
         const o = ornaments.get(shown[0].toLowerCase());
         o.node.scrollIntoView({ block: 'center', behavior: reduceMotion ? 'auto' : 'smooth' });
-        window.setTimeout(() => showTip(o), reduceMotion ? 0 : 450);
+        // Wait for the smooth scroll; skip if the search changed meanwhile.
+        tipTimer = window.setTimeout(() => o.node.classList.contains('x-match') && showTip(o), reduceMotion ? 0 : 450);
       }
     } else {
       setStatus([{ strong: String(matches.length) }, ' ornaments match']);
@@ -227,6 +236,22 @@
       : 'The tree is still bare. Be the first!';
   }
 
+  /**
+   * Defence in depth: the generator escapes all user text and never emits active content,
+   * but if it ever did, nothing in the SVG could run script or link away from the page.
+   */
+  function sanitize(root) {
+    root.querySelectorAll('script, foreignObject, iframe, embed, object, a, image, use').forEach((n) => {
+      if (n.localName === 'use' && /^#/.test(n.getAttribute('href') || n.getAttribute('xlink:href') || '#')) return;
+      n.remove();
+    });
+    for (const el of [root, ...root.querySelectorAll('*')]) {
+      for (const { name } of [...el.attributes]) {
+        if (/^on/i.test(name) || (/(^|:)href$/i.test(name) && !/^#/.test(el.getAttribute(name)))) el.removeAttribute(name);
+      }
+    }
+  }
+
   async function load() {
     try {
       const res = await fetch('tree-pixel.svg', { cache: 'no-cache' });
@@ -234,8 +259,7 @@
       const doc = new DOMParser().parseFromString(await res.text(), 'image/svg+xml');
       const root = doc.documentElement;
       if (root.nodeName !== 'svg' || doc.querySelector('parsererror')) throw new Error('not an SVG');
-      // Defence in depth: the generator never emits these, but never run them if it did.
-      root.querySelectorAll('script, foreignObject').forEach((n) => n.remove());
+      sanitize(root);
       root.removeAttribute('width');
       root.removeAttribute('height');
       svg = document.importNode(root, true);
@@ -294,9 +318,13 @@
     }
     window.setTimeout(() => (els.share.textContent = 'Copy link'), 1600);
   });
-  // A fixed card would drift away from its ornament while scrolling.
-  window.addEventListener('scroll', () => tipFor && lastPointer === 'mouse' && hideTip(), { passive: true });
-  window.addEventListener('resize', hideTip);
+  // The card is position: fixed, so follow the ornament while the page scrolls or resizes.
+  let raf = 0;
+  const follow = () => {
+    if (tipFor && !raf) raf = window.requestAnimationFrame(() => ((raf = 0), placeTip()));
+  };
+  window.addEventListener('scroll', follow, { passive: true });
+  window.addEventListener('resize', follow);
   document.addEventListener('keydown', () => {
     lastPointer = 'keyboard';
   });
