@@ -1,28 +1,40 @@
 name: Check ornament PR
 
 # SECURITY: `pull_request_target` runs this workflow file and scripts/ from the BASE
-# branch, so a pull request cannot weaken the check. Never add a step that checks out,
-# installs or runs code from the PR here — the PR's files are only read as data
-# through the GitHub API by scripts/check-pr.js.
-# Make this the required status check for `main`.
+# branch, so a pull request cannot weaken the check or the auto-merge. Never add a step
+# that checks out, installs or runs code from the PR here — the PR's files are only read
+# as data through the GitHub API by scripts/check-pr.js.
+# "Ornament rules" is the required status check for `main`.
+#
+# Auto-merge can be paused without touching code: set the repository variable
+# AUTO_MERGE=off (Settings → Secrets and variables → Actions → Variables).
+# MAX_AUTO_MERGES_PER_DAY (default 30) caps how many PRs it merges in 24 hours.
 
 on:
   pull_request_target:
     branches: [main]
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, ready_for_review]
 
-permissions:
-  contents: read
-  pull-requests: read
+# Each job asks for exactly what it needs.
+permissions: {}
+
+# A newer push to the same PR replaces the run in progress.
+concurrency:
+  group: check-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 jobs:
   check:
     name: Ornament rules
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
       # "true" only for a single own-ornament change by a regular account at least
-      # MIN_ACCOUNT_AGE_DAYS old. A future auto-merge job should require this.
+      # MIN_ACCOUNT_AGE_DAYS old; auto_merge_reasons explains a "false".
       auto_merge_eligible: ${{ steps.check.outputs.auto_merge_eligible }}
+      auto_merge_reasons: ${{ steps.check.outputs.auto_merge_reasons }}
     steps:
       - name: Check out the base branch (trusted code only)
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
@@ -44,3 +56,40 @@ jobs:
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: node scripts/check-pr.js
+
+  auto-merge:
+    name: Auto-merge
+    needs: check
+    # Runs after a pass or a failure (to leave a helpful comment), never for drafts.
+    if: ${{ !cancelled() && !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # merge the PR
+      pull-requests: write # status comment
+      issues: write # auto-merged label
+      actions: write # dispatch "Update tree"
+    # No shared concurrency group on purpose: GitHub keeps only one pending job per group
+    # and would cancel the others, leaving PRs unmerged. The daily cap is therefore
+    # approximate when several PRs finish at the same moment.
+    steps:
+      - name: Check out the base branch (trusted code only)
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24
+
+      - name: Merge eligible PRs, comment on the rest
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          CHECK_RESULT: ${{ needs.check.result }}
+          ELIGIBLE: ${{ needs.check.outputs.auto_merge_eligible }}
+          REASONS: ${{ needs.check.outputs.auto_merge_reasons }}
+          AUTO_MERGE: ${{ vars.AUTO_MERGE }}
+          MAX_AUTO_MERGES_PER_DAY: ${{ vars.MAX_AUTO_MERGES_PER_DAY }}
+        run: node scripts/auto-merge.js

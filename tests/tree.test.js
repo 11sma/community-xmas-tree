@@ -347,3 +347,80 @@ test('both trees share the same garlands', () => {
   }
   assert.equal(typeof renderGarlands, 'function');
 });
+
+// Phase 3: auto-merge.
+
+test('auto-merge decision', () => {
+  const { decide } = require('../scripts/auto-merge');
+  const base = { enabled: true, checkResult: 'success', eligible: true, reasons: [], draft: false, mergedLastDay: 0, cap: 30 };
+  assert.equal(decide(base).action, 'merge');
+  assert.equal(decide({ ...base, draft: true }).action, 'none');
+  assert.match(decide({ ...base, checkResult: 'failure' }).message, /needs a fix/);
+  assert.match(decide({ ...base, enabled: false }).message, /paused/);
+  assert.match(decide({ ...base, eligible: false, reasons: ['too young'] }).message, /- too young/);
+  assert.match(decide({ ...base, mergedLastDay: 30 }).message, /30 per day/);
+  assert.equal(decide({ ...base, mergedLastDay: 29 }).action, 'merge');
+});
+
+test('auto-merge merges the checked SHA, dispatches the redraw and comments', async () => {
+  const { run, MARKER } = require('../scripts/auto-merge');
+  const realFetch = global.fetch;
+  const env = { ...process.env };
+  const sha = 'b'.repeat(40);
+  Object.assign(process.env, { GITHUB_TOKEN: 't', GITHUB_REPOSITORY: 'org/tree', PR_NUMBER: '7', PR_AUTHOR: 'mona', HEAD_SHA: sha });
+
+  const scenario = ({ headSha = sha, mergeStatus = 200, merged = [] } = {}) => {
+    const calls = [];
+    global.fetch = async (url, opts = {}) => {
+      const u = new URL(url);
+      const method = opts.method || 'GET';
+      const body = opts.body ? JSON.parse(opts.body) : undefined;
+      calls.push({ method, path: u.pathname, body });
+      let status = 200;
+      let json = {};
+      if (method === 'GET' && u.pathname === '/repos/org/tree/pulls/7') json = { state: 'open', draft: false, head: { sha: headSha } };
+      else if (method === 'GET' && u.pathname === '/repos/org/tree/pulls') json = merged;
+      else if (method === 'GET' && u.pathname.endsWith('/comments')) json = [];
+      else if (method === 'PUT' && u.pathname.endsWith('/merge')) status = mergeStatus;
+      else if (u.pathname.endsWith('/dispatches')) status = 204;
+      return { ok: status < 300, status, json: async () => json };
+    };
+    return calls;
+  };
+  const okEnv = { CHECK_RESULT: 'success', ELIGIBLE: 'true', REASONS: '[]' };
+
+  try {
+    let calls = scenario();
+    assert.equal((await run(okEnv)).action, 'merge');
+    const merge = calls.find((c) => c.method === 'PUT');
+    assert.equal(merge.body.sha, sha);
+    assert.equal(merge.body.merge_method, 'squash');
+    assert.ok(calls.some((c) => c.path === '/repos/org/tree/actions/workflows/update-tree.yml/dispatches' && c.body.ref === 'main'));
+    assert.ok(calls.some((c) => c.method === 'POST' && c.path.endsWith('/7/comments') && c.body.body.startsWith(MARKER)));
+
+    // The PR got a new commit after it was checked: leave it to the newer run.
+    calls = scenario({ headSha: 'c'.repeat(40) });
+    assert.equal((await run(okEnv)).action, 'none');
+    assert.ok(!calls.some((c) => c.method !== 'GET'));
+
+    // Daily cap reached: comment instead of merging.
+    const recent = Array.from({ length: 30 }, () => ({ merged_at: new Date().toISOString(), labels: [{ name: 'auto-merged' }] }));
+    calls = scenario({ merged: recent });
+    assert.equal((await run(okEnv)).action, 'comment');
+    assert.ok(!calls.some((c) => c.method === 'PUT'));
+
+    // GitHub refuses the merge (e.g. a ruleset): undo the label, comment, don't dispatch.
+    calls = scenario({ mergeStatus: 405 });
+    assert.equal((await run(okEnv)).action, 'refused');
+    assert.ok(calls.some((c) => c.method === 'DELETE' && c.path.endsWith('/labels/auto-merged')));
+    assert.ok(!calls.some((c) => c.path.endsWith('/dispatches')));
+
+    // Kill switch.
+    calls = scenario();
+    assert.equal((await run({ ...okEnv, AUTO_MERGE: 'off' })).action, 'comment');
+    assert.ok(!calls.some((c) => c.method === 'PUT'));
+  } finally {
+    global.fetch = realFetch;
+    process.env = env;
+  }
+});

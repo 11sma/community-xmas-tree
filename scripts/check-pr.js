@@ -13,7 +13,8 @@
  * It also decides whether the PR would be safe to merge automatically (Phase 3). That
  * never fails the check — brand-new accounts are welcome, they just get a human review —
  * but limits how fast mass-created accounts could flood the tree. The verdict is written
- * to the step output `auto_merge_eligible` (true/false) and to the job summary.
+ * to the step outputs `auto_merge_eligible` (true/false) and `auto_merge_reasons` (JSON
+ * list of reasons it is not eligible) and to the job summary. scripts/auto-merge.js acts on it.
  *
  * Env: GITHUB_TOKEN, GITHUB_REPOSITORY, PR_NUMBER, PR_AUTHOR, AUTHOR_ASSOCIATION,
  *      HEAD_REPO (owner/name of the PR's head repo), HEAD_SHA,
@@ -23,9 +24,9 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { ORNAMENT_PATH_RE, checkPullRequestScope, validateOrnamentBuffer, report } = require('./validate');
+const { api } = require('./github-api');
 
 const ROOT = path.resolve(__dirname, '..');
-const API = process.env.GITHUB_API_URL || 'https://api.github.com';
 const MAX_API_FILES = 3000; // the "list PR files" endpoint stops at 3000 entries
 const DEFAULT_MIN_ACCOUNT_AGE_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -34,19 +35,6 @@ function requireEnv(name) {
   const value = process.env[name];
   if (!value) throw new Error(`Missing required environment variable ${name}.`);
   return value;
-}
-
-async function api(route) {
-  const res = await fetch(`${API}${route}`, {
-    headers: {
-      authorization: `Bearer ${requireEnv('GITHUB_TOKEN')}`,
-      accept: 'application/vnd.github+json',
-      'x-github-api-version': '2022-11-28',
-      'user-agent': 'community-xmas-tree-check',
-    },
-  });
-  if (!res.ok) throw new Error(`GitHub API returned ${res.status} for ${route}`);
-  return res.json();
 }
 
 const encodePath = (p) => p.split('/').map(encodeURIComponent).join('/');
@@ -163,7 +151,9 @@ async function main() {
   const blockers = autoMergeBlockers({ problems, changes, author, user, minAgeDays });
   const eligible = blockers.length === 0;
 
-  if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `auto_merge_eligible=${eligible}\n`);
+  if (process.env.GITHUB_OUTPUT) {
+    fs.appendFileSync(process.env.GITHUB_OUTPUT, `auto_merge_eligible=${eligible}\nauto_merge_reasons=${JSON.stringify(blockers)}\n`);
+  }
   if (process.env.GITHUB_STEP_SUMMARY) {
     const lines = eligible
       ? ['', '**Auto-merge:** eligible.']

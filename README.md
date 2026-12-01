@@ -59,7 +59,7 @@ The same ornaments, hung on a hand-painted tree:
 ## How it works
 
 - Every contributor owns one file in [`ornaments/`](ornaments), so simultaneous PRs never conflict.
-- On every PR, [`scripts/check-pr.js`](scripts/check-pr.js) runs from the base branch and checks that you only touched your own ornament and that it follows the schema. It never runs code from the PR.
+- On every PR, [`scripts/check-pr.js`](scripts/check-pr.js) runs from the base branch and checks that you only touched your own ornament and that it follows the schema. It never runs code from the PR. Ornament-only PRs from established accounts are then merged automatically by [`scripts/auto-merge.js`](scripts/auto-merge.js).
 - [`scripts/generate-tree.js`](scripts/generate-tree.js) places the ornaments deterministically (golden-angle distribution inside the tree's silhouette), renders two animated SVGs using only CSS (the GitHub-style pixel tree and the classic tree, which share the same garlands), and refreshes the list above.
 - Everything runs on plain Node.js — no dependencies to install.
 

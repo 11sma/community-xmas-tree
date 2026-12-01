@@ -45,7 +45,7 @@ git push -u origin add-my-ornament
 
 Open a PR against `main` and fill in the short checklist. An automated check validates your file. If it fails, open the **Details** link next to the check to see what to fix, push a new commit, and it will run again.
 
-Once a maintainer merges your PR, the tree is redrawn automatically within a minute or two.
+If your PR only adds or edits your own ornament and your GitHub account is at least 30 days old, it is **merged automatically** as soon as the check passes. Otherwise a maintainer reviews and merges it. A bot comment on the PR tells you which case applies. Either way, the tree is redrawn within a minute or two of the merge.
 
 ## Rules
 
@@ -114,7 +114,10 @@ Open `assets/tree-pixel.svg` (GitHub style) or `assets/tree.svg` (classic) in yo
 The PR checks are split on purpose:
 
 - **Check ornament PR** (`check-pr.yml`, `pull_request_target`) is the security gate. It runs from `main`, never executes PR code, and reads the PR's files only as data through the GitHub API. **Make "Ornament rules" a required status check** on `main`.
-  It also reports whether the PR is **eligible for auto-merge** (job output `auto_merge_eligible` and the job summary). That needs exactly one changed file (the author's own ornament) from a regular account at least `MIN_ACCOUNT_AGE_DAYS` (30) days old. Newer accounts still pass the check; they just get a human review, which slows down floods of throwaway accounts. Any future auto-merge job must require this output and should also cap merges per day.
+  It also decides whether the PR is **eligible for auto-merge**: exactly one changed file (the author's own ornament) from a regular account at least `MIN_ACCOUNT_AGE_DAYS` (30) days old. Newer accounts still pass the check; they just get a human review, which slows down floods of throwaway accounts.
+- **Auto-merge** (second job of `check-pr.yml`, [`scripts/auto-merge.js`](scripts/auto-merge.js)) squash-merges eligible PRs, pinned to the SHA that was checked, using the workflow's `GITHUB_TOKEN`. That token does not bypass the ruleset, so GitHub enforces the required check a second time. It then dispatches **Update tree**, labels the PR `auto-merged` and keeps one status comment on every PR (merged, needs review and why, or needs a fix).
+  - **Pause it** with the repository variable `AUTO_MERGE=off` (*Settings → Secrets and variables → Actions → Variables*). Delete the variable or set it to anything else to resume.
+  - **Daily cap:** at most `MAX_AUTO_MERGES_PER_DAY` (default 30) PRs labelled `auto-merged` in 24 hours; the rest wait for a maintainer. The cap is approximate if several PRs finish at the same moment.
 - **Preview ornament** (`validate-pr.yml`, `pull_request`) runs the PR's own validator, renderer and tests for quick feedback. A PR can edit this workflow, so never rely on it for security.
 
 Recommended repository settings:
