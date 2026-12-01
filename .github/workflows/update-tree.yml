@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   render:
-    name: Render tree.svg and README
+    name: Render the trees and README
     runs-on: ubuntu-latest
     steps:
       # Always build from the tip of main (not the commit that triggered the run),
@@ -40,11 +40,11 @@ jobs:
           # instead of rebasing (generated files would conflict).
           for attempt in 1 2 3; do
             node scripts/generate-tree.js
-            if git diff --quiet -- assets/tree.svg README.md; then
+            if git diff --quiet -- assets/ README.md && [ -z "$(git ls-files --others --exclude-standard assets/)" ]; then
               echo "Tree is already up to date."
               exit 0
             fi
-            git add assets/tree.svg README.md
+            git add assets/ README.md
             git commit -m "🎄 Update tree"
             if git push origin HEAD:main; then
               exit 0

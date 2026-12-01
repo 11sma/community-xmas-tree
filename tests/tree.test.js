@@ -297,3 +297,53 @@ test('the SVG has no unfilled stroke paths that would render as black shapes', (
   assert.match(ribbons, /<g fill="none">/);
   assert.equal((svg.match(/<svg/g) || []).length, 1);
 });
+
+// GitHub-style pixel tree.
+
+test('pixel tree: every ornament sprite sits on cells', () => {
+  const { pixel } = require('../scripts/generate-tree');
+  for (const n of [1, 30, 100, 400]) {
+    const L = pixel.computeLayout(n);
+    for (const p of pixel.placeOrnaments(n, L)) {
+      for (const dy of [-L.radius, 0, L.radius]) {
+        assert.ok(
+          Math.abs(p.x - L.cx) + L.radius <= pixel.coverageAt(L, p.y + dy),
+          `ornament at (${p.x.toFixed(0)}, ${p.y.toFixed(0)}) hangs off the cells for n=${n}`,
+        );
+      }
+    }
+  }
+});
+
+test('pixel tree: canvas grows with the tree and user text is escaped', () => {
+  const { pixel } = require('../scripts/generate-tree');
+  for (const n of [1, 100, 400, 1000]) {
+    const L = pixel.computeLayout(n);
+    assert.ok(L.groundTop + L.groundRows * 13 < L.height - 60, `ground overflows for n=${n}`);
+  }
+  const svg = pixel.renderSvg([{ ...valid, message: '</title><script>alert(1)</script>' }]);
+  assert.ok(!svg.includes('<script>'));
+  assert.equal(svg, pixel.renderSvg([{ ...valid, message: '</title><script>alert(1)</script>' }]));
+});
+
+test('pixel sprites are 9×9 and every shape has one', () => {
+  const { SPRITES } = require('../scripts/tree/pixel');
+  for (const shape of ['bauble', 'star', 'gift', 'snowflake']) {
+    assert.equal(SPRITES[shape].length, 9, shape);
+    for (const row of SPRITES[shape]) assert.equal(row.length, 9, shape);
+  }
+});
+
+test('both trees share the same garlands', () => {
+  const { pixel, renderSvg } = require('../scripts/generate-tree');
+  const { renderGarlands } = require('../scripts/tree/garlands');
+  const classicSvg = renderSvg([valid]);
+  const pixelSvg = pixel.renderSvg([valid]);
+  // Same layout parameters produce identical garland markup; here we just check both embed the shared pieces.
+  for (const svg of [classicSvg, pixelSvg]) {
+    assert.match(svg, /class="bulb"/);
+    assert.match(svg, /stroke-dasharray="7 7"/); // candy-stripe ribbon
+    assert.match(svg, /id="halo0"/);
+  }
+  assert.equal(typeof renderGarlands, 'function');
+});

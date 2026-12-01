@@ -50,7 +50,7 @@ Once a maintainer merges your PR, the tree is redrawn automatically within a min
 ## Rules
 
 - **One ornament per person:** the file must be named `ornaments/<your-github-username>.json` and its `username` must match.
-- **Only touch your own file.** Don't edit other people's ornaments, `assets/tree.svg` or `README.md`.
+- **Only touch your own file.** Don't edit other people's ornaments, the files in `assets/` or `README.md`.
 - **Keep it friendly.** Messages are shown publicly; anything offensive will be removed.
 
 ### Schema
@@ -103,11 +103,11 @@ You only need [Node.js](https://nodejs.org/) 22 or newer. There's nothing to ins
 
 ```bash
 node scripts/validate.js        # check every ornament
-node scripts/generate-tree.js   # redraw assets/tree.svg and README.md
+node scripts/generate-tree.js   # redraw both trees in assets/ and README.md
 npm test                        # run the unit tests
 ```
 
-Open `assets/tree.svg` in your browser to preview the tree. Please **don't commit** the regenerated `assets/tree.svg` or `README.md`; the bot does that after merge.
+Open `assets/tree-pixel.svg` (GitHub style) or `assets/tree.svg` (classic) in your browser to preview the trees. Please **don't commit** the regenerated files in `assets/` or `README.md`; the bot does that after merge.
 
 ## For maintainers
 

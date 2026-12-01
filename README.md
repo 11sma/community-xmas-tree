@@ -5,7 +5,7 @@
 Perfect for your first open-source contribution: fork, add one small JSON file, open a PR. Once it's merged, a GitHub Action redraws the tree with your ornament on it.
 
 <p align="center">
-  <img src="assets/tree.svg" alt="The community Christmas tree, decorated with ornaments from every contributor" width="800">
+  <img src="assets/tree-pixel.svg" alt="The community Christmas tree in GitHub style: contribution-graph cells, pixel-art ornaments from every contributor and ASCII snow" width="800">
 </p>
 
 ## Hang your ornament in 4 steps
@@ -36,7 +36,7 @@ Perfect for your first open-source contribution: fork, add one small JSON file, 
 
 Need colour ideas or help with Git? See **[CONTRIBUTING.md](CONTRIBUTING.md)**.
 
-> Please don't edit `assets/tree.svg` or this README by hand — both are regenerated automatically.
+> Please don't edit the files in `assets/` or this README by hand — they are regenerated automatically.
 
 ## Who's on the tree
 
@@ -48,11 +48,19 @@ Need colour ideas or help with Git? See **[CONTRIBUTING.md](CONTRIBUTING.md)**.
 
 <!-- ORNAMENTS_END -->
 
+## Classic tree
+
+The same ornaments, hung on a hand-painted tree:
+
+<p align="center">
+  <img src="assets/tree.svg" alt="The classic community Christmas tree, decorated with ornaments from every contributor" width="800">
+</p>
+
 ## How it works
 
 - Every contributor owns one file in [`ornaments/`](ornaments), so simultaneous PRs never conflict.
 - On every PR, [`scripts/check-pr.js`](scripts/check-pr.js) runs from the base branch and checks that you only touched your own ornament and that it follows the schema. It never runs code from the PR.
-- [`scripts/generate-tree.js`](scripts/generate-tree.js) places the ornaments deterministically (golden-angle distribution inside the tree's silhouette), renders an animated SVG using only CSS, and refreshes the list above.
+- [`scripts/generate-tree.js`](scripts/generate-tree.js) places the ornaments deterministically (golden-angle distribution inside the tree's silhouette), renders two animated SVGs using only CSS (the GitHub-style pixel tree and the classic tree, which share the same garlands), and refreshes the list above.
 - Everything runs on plain Node.js — no dependencies to install.
 
 ## License
