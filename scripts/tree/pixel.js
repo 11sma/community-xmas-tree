@@ -6,7 +6,7 @@
  * and a terminal caption. The garlands are the same ones the classic tree uses.
  */
 
-const { EMOJI_FONT, LIGHT_COLORS, escapeXml, f, prng, mix, placeOrnaments: place } = require('./common');
+const { EMOJI_FONT, LIGHT_COLORS, escapeXml, f, prng, mix, placeOrnaments: place, ornamentData } = require('./common');
 const { renderGarlands, lightDefs, GARLAND_CSS } = require('./garlands');
 
 const PITCH = 13; // cell + gap, like the contribution graph
@@ -257,7 +257,7 @@ function renderOrnament(o, pt, r, i) {
   const emojiY = o.shape === 'bauble' ? y0 + 5.3 * p : y0 + 4.6 * p;
   const delay = -((i * 0.29) % 1.8).toFixed(2);
   return [
-    `<g class="orn" style="animation-delay:${delay}s">`,
+    `<g class="orn" ${ornamentData(o)} style="animation-delay:${delay}s">`,
     `<title>${escapeXml(label)}</title>`,
     `<path d="M${f(x0 + 4.5 * p)} ${f(y0 - 7)}v7" stroke="${GH.muted}"/>`,
     renderSprite(SPRITES[o.shape] || SPRITES.bauble, x0, y0, p, palette),

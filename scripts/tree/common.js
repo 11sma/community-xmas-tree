@@ -110,4 +110,9 @@ function mix(a, b, t) {
   return `#${pa.map((v, i) => Math.round(v + (pb[i] - v) * t).toString(16).padStart(2, '0')).join('')}`;
 }
 
-module.exports = { GOLDEN_ANGLE, LIGHT_COLORS, EMOJI_FONT, escapeXml, f, prng, starPoints, quad, halfWidthAt, placeOrnaments, mix };
+/** Data attributes that let the GitHub Pages site find and describe each ornament. */
+function ornamentData(o) {
+  return `data-user="${escapeXml(o.username)}" data-emoji="${escapeXml(o.emoji)}" data-message="${escapeXml(o.message)}"`;
+}
+
+module.exports = { ornamentData, GOLDEN_ANGLE, LIGHT_COLORS, EMOJI_FONT, escapeXml, f, prng, starPoints, quad, halfWidthAt, placeOrnaments, mix };

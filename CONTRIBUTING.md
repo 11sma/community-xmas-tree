@@ -107,7 +107,7 @@ node scripts/generate-tree.js   # redraw both trees in assets/ and README.md
 npm test                        # run the unit tests
 ```
 
-Open `assets/tree-pixel.svg` (GitHub style) or `assets/tree.svg` (classic) in your browser to preview the trees. Please **don't commit** the regenerated files in `assets/` or `README.md`; the bot does that after merge.
+Open `assets/tree-pixel.svg` (GitHub style) or `assets/tree.svg` (classic) in your browser to preview the trees. To preview the interactive site, run `node scripts/build-site.js` and serve `_site/` with any static server (for example `python3 -m http.server -d _site`). Please **don't commit** the regenerated files in `assets/` or `README.md`; the bot does that after merge.
 
 ## For maintainers
 
@@ -123,6 +123,7 @@ The PR checks are split on purpose:
 Recommended repository settings:
 
 - **Bot token.** GitHub's own Actions bot cannot bypass a ruleset on a personal repository, so `update-tree.yml` pushes the regenerated tree with `TREE_BOT_TOKEN`: a [fine-grained token](https://github.com/settings/personal-access-tokens/new) of a repository admin, limited to this repository, with **Contents: Read and write** only. Save it in *Settings → Secrets and variables → Actions*. Renew it before it expires; when it is missing or expired, "Update tree" fails with a clear error and the tree simply isn't redrawn until it's fixed.
+- **GitHub Pages.** *Settings → Pages → Build and deployment → Source: GitHub Actions*. `pages.yml` then publishes the interactive pixel tree every time it is redrawn (or when `site/` changes).
 - *Settings → Actions → General → Fork pull request workflows*: require approval for first-time contributors.
 - Protect `main` with a ruleset: block deletions and force pushes, require a pull request (0 approvals, code-owner review) and the "Ornament rules" check, and let the *Repository admin* role bypass it (that is what lets the bot token push).
 - Require code-owner review: `.github/CODEOWNERS` covers the workflows, scripts and tests, so changes to automation always get a human review.

@@ -424,3 +424,46 @@ test('auto-merge merges the checked SHA, dispatches the redraw and comments', as
     process.env = env;
   }
 });
+
+// GitHub Pages site.
+
+test('pixel ornaments carry escaped data attributes for the site; the classic tree does not', () => {
+  const { pixel } = require('../scripts/generate-tree');
+  const evil = { ...valid, username: 'octocat', message: '"><script>x</script> & <b>' };
+  const svg = pixel.renderSvg([evil]);
+  assert.match(svg, /<g class="orn" data-user="octocat" data-emoji="🐙" data-message="&quot;&gt;&lt;script&gt;x&lt;\/script&gt; &amp; &lt;b&gt;"/);
+  assert.doesNotMatch(svg, /<script/);
+  assert.doesNotMatch(renderSvg([evil]), /data-user/);
+});
+
+test('site search ranks exact, then prefix, then substring matches', () => {
+  const { matchUsers } = require('../site/app.js');
+  const users = ['octocat', 'Octo', 'monalisa', 'hubot', 'theoctopus'];
+  assert.deepEqual(matchUsers('@OCTO', users), ['Octo', 'octocat', 'theoctopus']);
+  assert.deepEqual(matchUsers('lisa', users), ['monalisa']);
+  assert.deepEqual(matchUsers('  ', users), []);
+  assert.deepEqual(matchUsers('nobody', users), []);
+});
+
+test('site build fills the repository name and copies the pixel tree', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { build } = require('../scripts/build-site');
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'xmas-site-'));
+  try {
+    const files = build({ repo: 'someone/some-tree', out });
+    assert.deepEqual(files.sort(), ['.nojekyll', 'app.js', 'index.html', 'style.css', 'tree-pixel.svg']);
+    const html = fs.readFileSync(path.join(out, 'index.html'), 'utf8');
+    assert.match(html, /data-repo="someone\/some-tree"/);
+    assert.match(html, /https:\/\/github\.com\/someone\/some-tree\/blob\/main\/CONTRIBUTING\.md/);
+    assert.doesNotMatch(html, /\{\{/);
+    assert.equal(
+      fs.readFileSync(path.join(out, 'tree-pixel.svg'), 'utf8'),
+      fs.readFileSync(path.join(__dirname, '..', 'assets', 'tree-pixel.svg'), 'utf8'),
+    );
+    assert.throws(() => build({ repo: 'evil"><script>', out }), /Unexpected repository name/);
+  } finally {
+    fs.rmSync(out, { recursive: true, force: true });
+  }
+});

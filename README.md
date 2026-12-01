@@ -8,6 +8,8 @@ Perfect for your first open-source contribution: fork, add one small JSON file, 
   <img src="assets/tree-pixel.svg" alt="The community Christmas tree in GitHub style: contribution-graph cells, pixel-art ornaments from every contributor and ASCII snow" width="800">
 </p>
 
+<p align="center"><strong><a href="https://jccamel.github.io/community-xmas-tree/">✨ Explore the interactive tree</a></strong>: hover an ornament to see who hung it, or search for yours.</p>
+
 ## Hang your ornament in 4 steps
 
 1. **[Fork this repository](../../fork).**
@@ -62,6 +64,7 @@ The same ornaments, hung on a hand-painted tree:
 - Every contributor owns one file in [`ornaments/`](ornaments), so simultaneous PRs never conflict.
 - On every PR, [`scripts/check-pr.js`](scripts/check-pr.js) runs from the base branch and checks that you only touched your own ornament and that it follows the schema. It never runs code from the PR. Ornament-only PRs from established accounts are then merged automatically by [`scripts/auto-merge.js`](scripts/auto-merge.js).
 - [`scripts/generate-tree.js`](scripts/generate-tree.js) places the ornaments deterministically (golden-angle distribution inside the tree's silhouette), renders two animated SVGs using only CSS (the GitHub-style pixel tree and the classic tree, which share the same garlands), and refreshes the list above.
+- [`scripts/build-site.js`](scripts/build-site.js) publishes the pixel tree to [GitHub Pages](https://jccamel.github.io/community-xmas-tree/) with a small page in [`site/`](site) that makes every ornament hoverable, clickable and searchable.
 - Everything runs on plain Node.js — no dependencies to install.
 
 ## License

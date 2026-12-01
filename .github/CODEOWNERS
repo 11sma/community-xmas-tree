@@ -2,6 +2,7 @@
 # Ornaments (ornaments/*.json) are guarded by the "Ornament rules" check instead.
 /.github/          @jccamel
 /scripts/          @jccamel
+/site/             @jccamel
 /tests/            @jccamel
 /package.json      @jccamel
 /CONTRIBUTING.md   @jccamel
