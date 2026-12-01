@@ -17,10 +17,12 @@
  *
  * Env: GITHUB_TOKEN, GITHUB_REPOSITORY, PR_NUMBER, PR_AUTHOR, HEAD_SHA,
  *      CHECK_RESULT (needs.check.result), ELIGIBLE ("true"/"false"), REASONS (JSON list),
- *      AUTO_MERGE ("off" disables merging), MAX_AUTO_MERGES_PER_DAY (default 30).
+ *      AUTO_MERGE ("off" disables merging), MAX_AUTO_MERGES_PER_DAY (default 30),
+ *      SITE_URL (optional; default https://<owner>.github.io/<name>/).
  */
 
 const { api } = require('./github-api');
+const { pagesUrl } = require('./build-site');
 
 const MARKER = '<!-- community-xmas-tree-bot -->';
 const BOT_LOGIN = 'github-actions[bot]';
@@ -56,6 +58,18 @@ function decide({ enabled, checkResult, eligible, reasons, draft, mergedLastDay,
     };
   }
   return { action: 'merge' };
+}
+
+/** The "Merged!" comment, with a link straight to the author's ornament so it's easy to share. */
+function mergedMessage(author, siteUrl) {
+  const link = `${siteUrl}?u=${encodeURIComponent(author)}`;
+  return [
+    `🎄 **Merged!** Thanks @${author}, your ornament is on its way to the tree. It will appear in a minute or two once the tree is redrawn.`,
+    '',
+    `🔗 **Your ornament:** ${link}`,
+    '',
+    'Share it with your friends and invite them to hang one too! ✨',
+  ].join('\n');
 }
 
 function requireEnv(name) {
@@ -158,7 +172,7 @@ async function run(env = process.env, now = Date.now()) {
   await upsertComment(
     repo,
     number,
-    `🎄 **Merged!** Thanks @${author}, your ornament is on its way to the tree. It will appear in a minute or two once the tree is redrawn.`,
+    mergedMessage(author, env.SITE_URL || pagesUrl(repo)),
   );
   console.log(`✔ Merged #${number} and dispatched "Update tree".`);
   return { action: 'merge' };
@@ -171,4 +185,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { decide, run, MARKER };
+module.exports = { decide, run, mergedMessage, MARKER };

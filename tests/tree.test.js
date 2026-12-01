@@ -479,11 +479,15 @@ test('site build fills the repository name and copies the pixel tree', () => {
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'xmas-site-'));
   try {
     const files = build({ repo: 'someone/some-tree', out });
-    assert.deepEqual(files.sort(), ['.nojekyll', 'app.js', 'index.html', 'style.css', 'tree-pixel.svg']);
+    assert.deepEqual(files.sort(), ['.nojekyll', 'app.js', 'index.html', 'og.png', 'style.css', 'tree-pixel.svg']);
     const html = fs.readFileSync(path.join(out, 'index.html'), 'utf8');
     assert.match(html, /data-repo="someone\/some-tree"/);
     assert.match(html, /https:\/\/github\.com\/someone\/some-tree\/blob\/main\/CONTRIBUTING\.md/);
     assert.doesNotMatch(html, /\{\{/);
+    // Link previews need absolute URLs on the Pages address (owner lower-cased).
+    assert.match(html, /<meta property="og:image" content="https:\/\/someone\.github\.io\/some-tree\/og\.png">/);
+    assert.equal(require('../scripts/build-site').pagesUrl('JCCamel/x'), 'https://jccamel.github.io/x/');
+    assert.throws(() => build({ repo: 'a/b', siteUrl: 'javascript:alert(1)//', out }), /SITE_URL/);
     assert.equal(
       fs.readFileSync(path.join(out, 'tree-pixel.svg'), 'utf8'),
       fs.readFileSync(path.join(__dirname, '..', 'assets', 'tree-pixel.svg'), 'utf8'),
@@ -492,4 +496,11 @@ test('site build fills the repository name and copies the pixel tree', () => {
   } finally {
     fs.rmSync(out, { recursive: true, force: true });
   }
+});
+
+test('the "Merged!" comment links straight to the author\'s ornament', () => {
+  const { mergedMessage } = require('../scripts/auto-merge');
+  const msg = mergedMessage('Mona-Lisa', 'https://jccamel.github.io/community-xmas-tree/');
+  assert.match(msg, /@Mona-Lisa/);
+  assert.match(msg, /https:\/\/jccamel\.github\.io\/community-xmas-tree\/\?u=Mona-Lisa/);
 });
