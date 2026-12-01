@@ -52,8 +52,9 @@ Want to change it later? Open another PR editing your file. Need colour ideas or
 
 <!-- ORNAMENTS_START -->
 
-**5 ornaments** hanging on the tree so far:
+**6 ornaments** hanging on the tree so far:
 
+- 🙃 [@hi-anton](https://github.com/hi-anton) — Merry Christmas and a happy new year with a \(hopefully\) full contribution chart\!
 - 🐫 [@jccamel](https://github.com/jccamel) — Merry Christmas from the maintainer\! Hang yours too\.
 - 🐑 [@jherna](https://github.com/jherna) — Per Nadal cada ovella al seu corral
 - 🐙 [@octocat](https://github.com/octocat) — Happy Holidays and zero production deploys\!
